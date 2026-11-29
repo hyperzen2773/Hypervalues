@@ -30,7 +30,7 @@ pages.forEach(page => {
 check(!missing.length, `${refs} files loaded by the pages exist` + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
 
 // order of scripts: a script that needs another must come after it
-const needs = { 'scoring.js': ['data.js'], 'hvx.js': ['scoring.js'], 'explore.js': ['hvx.js', 'custom_ui.js', 'slider.js'], 'editor.js': ['custom_ui.js', 'hvx.js'], 'custom_bar.js': ['custom_ui.js'], 'slider.js': [] };
+const needs = { 'scoring.js': ['data.js'], 'hvx.js': ['pack.js'], 'explore.js': ['hvx.js', 'custom_ui.js', 'slider.js'], 'editor.js': ['custom_ui.js', 'hvx.js'], 'custom_bar.js': ['custom_ui.js'], 'slider.js': [] };
 let order = [];
 pages.forEach(page => {
     const loaded = (fs.readFileSync(path.join(root, page), 'utf8').match(/<script src="([^"]+)"/g) || []).map(s => s.slice(13, -1));
