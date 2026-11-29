@@ -9,7 +9,7 @@
 // For an ideology j:
 //   - a value j has a stance on: your answer is that stance plus noise (normal, width tau);
 //   - a value j has no stance on: you added something it never mentions, which is less likely (probability
-//     epsilon_eff = epsilon ^ (m0 / max(m, m0)), where m is how many values you answered and m0 = 10: with 10
+//     epsilon_eff = epsilon ^ (m0 / max(m, m0)), where m is how many values you answered and m0 = 20: with 20
 //     answers or fewer it is epsilon itself, with more answers the penalty per value gets softer, so a long answer
 //     set is not punished again and again for the values an ideology does not list). The stances in data.js are
 //     not complete, so for every value j does not list the page works out how likely j is to support or oppose it,
@@ -21,8 +21,9 @@
 // tau and epsilon (BAYES below) instead of picking one. The ideologies are ranked by that average likelihood,
 // from the best to the worst. Adding an ideology or a value to data.js is enough: the guesses are worked out from
 // the definitions and the table every time the page loads, so there is nothing to train.
-// The number shown is each ideology's probability: its likelihood divided by the sum over all ideologies, with equal chances
-// to start with. It is relative to the other ideologies: answers that fit none of them still give the best one a share.
+// The number shown is each ideology's match (see matchPercent): how well your answers agree with its own stances, 0 to 100%.
+// It does not depend on how many other ideologies fit, so it stays meaningful whether you answered a few values or many.
+// The ranking itself is still by likelihood; `probability` (the likelihood divided by the sum over all ideologies) is kept.
 // Ties go to the ideology with more values you picked that it holds, then with more values listed, then to the
 // order in data.js. closestIdeologies keeps only ideologies that hold at least one value you picked.
 
@@ -217,7 +218,7 @@ const HV = (function () {
     // combinations of tau and epsilon. epsilonKnee (m0): up to that many answers epsilon is used as it is; with m
     // answers it becomes epsilon ^ (m0 / max(m, m0)), so a long answer set is not punished again for every value
     // an ideology does not list. The numbers come from simulated answers, not from real people.
-    const BAYES = { taus: [0.15, 0.3, 0.6, 0.9], epsilons: [0.01, 0.05], guessScale: 0.25, guessWidth: 0.6, epsilonKnee: 10 };
+    const BAYES = { taus: [0.15, 0.3, 0.6, 0.9], epsilons: [0.01, 0.05], guessScale: 0.1, guessWidth: 0.6, epsilonKnee: 20 };
 
 
     // ---------------------------------------------------------------------------------------------
@@ -378,8 +379,30 @@ const HV = (function () {
         return { labels, values, valueIndex, N, V, stance, listed, plus, minus, typicalPlus, typicalMinus, guessing, logFactorial };
     })();
 
+    // How well your answers agree with one ideology's own stances, 0 to 1. Over the values you answered that the ideology
+    // lists: 1 - |your answer - its stance| / 2, averaged and weighted by how strongly you answered (|answer|). That is then
+    // discounted by how much of what you answered the ideology says nothing about: times (0.5 + 0.5 * the share of your
+    // weighted answers that it lists). 0 if it lists none of them. A neutral answer (0) is not counted.
+    function matchPercent(answers, label) {
+        const stances = stancesOf[label] || {};
+        let weighted = 0, listedWeight = 0, allWeight = 0;
+        Object.keys(answers).forEach(cat => (answers[cat] || []).forEach(item => {
+            const x = Math.max(-1, Math.min(1, Number(item.agree)));
+            if (!Number.isFinite(x) || x === 0) return;
+            const weight = Math.abs(x);
+            allWeight += weight;
+            const stance = stances[item.value];
+            if (stance === undefined) return;
+            listedWeight += weight;
+            weighted += weight * (1 - Math.abs(x - stance) / 2);
+        }));
+        if (!allWeight || !listedWeight) return 0;
+        return (weighted / listedWeight) * (0.5 + 0.5 * listedWeight / allWeight);
+    }
+
     // Every ideology, best first. rankScore: ln of the average likelihood; probability: its share among all
-    // ideologies (equal chances to start with), 0 to 1
+    // ideologies (equal chances to start with), 0 to 1; match: the number shown (see matchPercent), never higher
+    // than the ideology above it, so the list reads in order
     function rankIdeologies(answers) {
         const given = [];
         Object.keys(answers).forEach(cat => (answers[cat] || []).forEach(item => {
@@ -440,7 +463,7 @@ const HV = (function () {
 
         const best = Math.max.apply(null, rank.map(item => item.rankScore));
         const total = rank.reduce((sum, item) => sum + Math.exp(item.rankScore - best), 0);
-        return rank
+        const ranked = rank
             .map(item => Object.assign(countsOf(answers, item.label), {
                 key: item.label,
                 label: item.label,
@@ -448,6 +471,12 @@ const HV = (function () {
                 probability: Math.exp(item.rankScore - best) / total
             }))
             .sort(compareItems);
+        let ceiling = 1;
+        ranked.forEach(item => {
+            ceiling = Math.min(ceiling, matchPercent(answers, item.label));
+            item.match = ceiling;
+        });
+        return ranked;
     }
 
     // The values an ideology does not list that it is most likely to hold, from the guesses:

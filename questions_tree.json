@@ -1944,6 +1944,10 @@
         {
           "text": "You stay unconvinced for now: it is easy to be sure and still wrong, so you wait until the claim survives hard questions",
           "next": "skepticism"
+        },
+        {
+          "text": "Meaning and truth are not fixed: they are produced by language, power and changing social structures, so every claim and category should be questioned",
+          "next": "post_structuralism"
         }
       ]
     },
@@ -2113,6 +2117,9 @@
     },
     {
       "id": "skepticism"
+    },
+    {
+      "id": "post_structuralism"
     }
   ]
 }
