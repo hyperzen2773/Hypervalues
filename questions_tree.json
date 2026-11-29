@@ -575,6 +575,10 @@
         {
           "text": "Grounding ethics and law in science, empirical reason and universal human dignity rather than religion",
           "next": "secular_humanism"
+        },
+        {
+          "text": "Keeping religion out of government and public institutions, so that law and schools stay neutral among faiths and non-belief",
+          "next": "secularism"
         }
       ]
     },
@@ -701,6 +705,9 @@
     },
     {
       "id": "futurism"
+    },
+    {
+      "id": "secularism"
     }
   ],
   "authority": [
@@ -747,6 +754,10 @@
           "next": "communalism"
         },
         {
+          "text": "Vote yourself on any issue, or lend your vote to someone you trust and take it back whenever you like",
+          "next": "liquid_democracy"
+        },
+        {
           "text": "Power beyond the ballot box: councils, guilds and producers, natural communities, lotteries or crowds",
           "next": "a_other"
         },
@@ -771,6 +782,10 @@
         {
           "text": "Lawmakers chosen by random lottery from ordinary citizens, replacing competitive elections",
           "next": "demarchy"
+        },
+        {
+          "text": "Citizens picked by lottery to sit on juries and assemblies that decide or check the elected, with lots used alongside elections",
+          "next": "sortition"
         },
         {
           "text": "Mass crowds, popular passions and demagogic mobilization, with no constitutional limits on the majority",
@@ -989,6 +1004,12 @@
     },
     {
       "id": "organic_statism"
+    },
+    {
+      "id": "liquid_democracy"
+    },
+    {
+      "id": "sortition"
     }
   ],
   "nation": [
@@ -1015,6 +1036,10 @@
         {
           "text": "A wider world: all humanity, a civilization, or related peoples across borders",
           "next": "n_wider"
+        },
+        {
+          "text": "Whoever may come in: the rules for who may cross the border and settle among you",
+          "next": "n_borders"
         }
       ]
     },
@@ -1081,6 +1106,20 @@
       ]
     },
     {
+      "id": "n_borders",
+      "text": "How open should the border be?",
+      "options": [
+        {
+          "text": "Open to everyone: people may cross, settle and work wherever they choose, without immigration controls",
+          "next": "open_borders"
+        },
+        {
+          "text": "A selective border: immigration kept low and tightly controlled, to protect jobs, security and the cohesion of those already living there",
+          "next": "restrictionism"
+        }
+      ]
+    },
+    {
       "id": "communitarianism"
     },
     {
@@ -1118,6 +1157,12 @@
     },
     {
       "id": "individualism"
+    },
+    {
+      "id": "open_borders"
+    },
+    {
+      "id": "restrictionism"
     }
   ],
   "foreign": [
@@ -1454,6 +1499,10 @@
         {
           "text": "Completely, organizing private life around national goals",
           "next": "sc_total"
+        },
+        {
+          "text": "Not even on speech: every opinion may be said, however hateful, false or dangerous, and only physical violence is the state's business",
+          "next": "free_speech_absolutism"
         }
       ]
     },
@@ -1472,6 +1521,10 @@
         {
           "text": "Strict punishment, harsh sentencing and visible street policing, without total surveillance",
           "next": "retributivism"
+        },
+        {
+          "text": "Helping offenders change: treatment, schooling and support that prepare them to rejoin society, with prison as a last resort",
+          "next": "rehabilitationism"
         }
       ]
     },
@@ -1504,6 +1557,10 @@
         {
           "text": "No private sphere: family, reproduction and conscience are fully absorbed by the state",
           "next": "totalism"
+        },
+        {
+          "text": "A standing system that records everyone's messages, movements and purchases, so that nothing important stays hidden",
+          "next": "mass_surveillance"
         }
       ]
     },
@@ -1539,6 +1596,15 @@
     },
     {
       "id": "reputationalism"
+    },
+    {
+      "id": "free_speech_absolutism"
+    },
+    {
+      "id": "rehabilitationism"
+    },
+    {
+      "id": "mass_surveillance"
     }
   ],
   "territorial_organization": [
@@ -1840,6 +1906,14 @@
         {
           "text": "How should evolutionary competition and natural selection be applied to human society?",
           "next": "social_darwinism"
+        },
+        {
+          "text": "Ask what a person of good character, with courage, honesty and fairness, would do, and try to become that person",
+          "next": "virtue_ethics"
+        },
+        {
+          "text": "It depends on whose standards you use: communities judge such cases differently, and none of them gets the final word",
+          "next": "relativism"
         }
       ]
     },
@@ -1866,6 +1940,10 @@
         {
           "text": "Human reason can investigate reality, while philosophical truths and theological principles can form a coherent understanding of existence",
           "next": "thomism"
+        },
+        {
+          "text": "You stay unconvinced for now: it is easy to be sure and still wrong, so you wait until the claim survives hard questions",
+          "next": "skepticism"
         }
       ]
     },
@@ -2026,6 +2104,15 @@
     },
     {
       "id": "social_darwinism"
+    },
+    {
+      "id": "virtue_ethics"
+    },
+    {
+      "id": "relativism"
+    },
+    {
+      "id": "skepticism"
     }
   ]
 }
