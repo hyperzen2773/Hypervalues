@@ -1,0 +1,143 @@
+/* HyperValues neon / cyber skin. Visual only: remove the <link> to neon.css to go back. Dark theme only. */
+[data-theme="dark"] {
+    --bg-color: #07070d;
+    --card-bg: rgba(18, 18, 32, 0.72);
+    --text-primary: #eef2ff;
+    --text-dim: #8a93b8;
+    --accent-primary: #e8ecff;
+    --border-color: rgba(120, 140, 255, 0.18);
+    --card-border: rgba(120, 140, 255, 0.14);
+    --soft-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+    --neon-cyan: #22e6ff;
+    --neon-pink: #ff3df2;
+    --neon-violet: #8b5cf6;
+    --neon-grad: linear-gradient(120deg, #22e6ff, #8b5cf6 55%, #ff3df2);
+}
+
+[data-theme="dark"] body {
+    background-color: var(--bg-color);
+    background-image:
+        radial-gradient(900px 500px at 12% -5%, rgba(139, 92, 246, 0.22), transparent 60%),
+        radial-gradient(800px 500px at 95% 8%, rgba(34, 230, 255, 0.14), transparent 60%),
+        radial-gradient(900px 600px at 50% 115%, rgba(255, 61, 242, 0.14), transparent 60%),
+        linear-gradient(rgba(120, 140, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(120, 140, 255, 0.05) 1px, transparent 1px);
+    background-size: auto, auto, auto, 44px 44px, 44px 44px;
+    background-attachment: fixed;
+}
+
+/* title */
+[data-theme="dark"] h1 {
+    background: var(--neon-grad);
+    background-size: 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 14px rgba(139, 92, 246, 0.55));
+    animation: neonShift 7s ease-in-out infinite alternate;
+}
+@keyframes neonShift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+/* buttons */
+[data-theme="dark"] button:not(.theme-toggle-corner) {
+    position: relative;
+    background: linear-gradient(180deg, rgba(30, 30, 56, 0.85), rgba(14, 14, 28, 0.9));
+    color: var(--text-primary);
+    border: 1px solid rgba(120, 140, 255, 0.28);
+    box-shadow: 0 0 0 1px rgba(34, 230, 255, 0.04) inset, 0 6px 22px rgba(0, 0, 0, 0.45);
+    text-shadow: 0 0 10px rgba(34, 230, 255, 0.25);
+    overflow: hidden;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
+}
+[data-theme="dark"] button:not(.theme-toggle-corner)::after {
+    content: "";
+    position: absolute;
+    top: 0; left: -80%;
+    width: 50%; height: 100%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+    transform: skewX(-20deg);
+    transition: left 0.6s ease;
+    pointer-events: none;
+}
+[data-theme="dark"] button:not(.theme-toggle-corner):hover {
+    transform: translateY(-3px);
+    border-color: var(--neon-cyan);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(34, 230, 255, 0.45), 0 0 42px rgba(139, 92, 246, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+[data-theme="dark"] button:not(.theme-toggle-corner):hover::after { left: 130%; }
+[data-theme="dark"] button:not(.theme-toggle-corner):active { transform: translateY(-1px) scale(0.99); }
+
+/* cards and panels */
+[data-theme="dark"] .closest-pill,
+[data-theme="dark"] .results-panel,
+[data-theme="dark"] .description-box,
+[data-theme="dark"] .license-bubble,
+[data-theme="dark"] .value-edit {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(139, 92, 246, 0.05) inset;
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+[data-theme="dark"] .closest-pill:hover {
+    transform: translateY(-3px);
+    border-color: rgba(34, 230, 255, 0.55);
+    box-shadow: 0 0 22px rgba(34, 230, 255, 0.25), 0 12px 34px rgba(0, 0, 0, 0.6);
+}
+
+/* section headings get a neon underline instead of a box */
+[data-theme="dark"] .category-title { border-bottom-color: rgba(120, 140, 255, 0.28) !important; box-shadow: 0 1px 0 rgba(34, 230, 255, 0.12); }
+
+/* icons glow on hover */
+[data-theme="dark"] .result-icon { transition: transform 0.3s ease, filter 0.3s ease; }
+[data-theme="dark"] .result-item:hover .result-icon {
+    filter: drop-shadow(0 0 10px rgba(34, 230, 255, 0.75)) drop-shadow(0 0 22px rgba(139, 92, 246, 0.55));
+}
+
+/* category headings */
+[data-theme="dark"] .category-title,
+[data-theme="dark"] .closest-heading {
+    background: var(--neon-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: 0.5px;
+}
+[data-theme="dark"] .cp-score { color: var(--neon-cyan); text-shadow: 0 0 10px rgba(34, 230, 255, 0.5); }
+
+/* labels, links, footer icons */
+[data-theme="dark"] .label-bubble,
+[data-theme="dark"] #customBadge { box-shadow: 0 0 12px rgba(34, 230, 255, 0.18); }
+[data-theme="dark"] a:hover { text-shadow: 0 0 10px rgba(34, 230, 255, 0.6); }
+[data-theme="dark"] .footer-icon { transition: transform 0.25s ease, filter 0.25s ease; }
+[data-theme="dark"] .footer-icon-link:hover .footer-icon {
+    transform: translateY(-3px) scale(1.08);
+    filter: drop-shadow(0 0 8px rgba(34, 230, 255, 0.8));
+}
+
+/* sliders */
+[data-theme="dark"] .slider input[type="range"]::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px rgba(34, 230, 255, 0.3), 0 0 16px rgba(34, 230, 255, 0.85);
+}
+[data-theme="dark"] .slider input[type="range"]::-moz-range-thumb {
+    box-shadow: 0 0 0 3px rgba(34, 230, 255, 0.3), 0 0 16px rgba(34, 230, 255, 0.85);
+}
+[data-theme="dark"] .slider-number { color: var(--neon-cyan); text-shadow: 0 0 12px rgba(34, 230, 255, 0.55); }
+
+/* image viewer dots */
+[data-theme="dark"] .iv-dot.active { background: var(--neon-cyan); box-shadow: 0 0 10px var(--neon-cyan); }
+
+/* scrollbar */
+[data-theme="dark"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+[data-theme="dark"] ::-webkit-scrollbar-track { background: #0b0b16; }
+[data-theme="dark"] ::-webkit-scrollbar-thumb { background: linear-gradient(#22e6ff, #8b5cf6); border-radius: 8px; }
+[data-theme="dark"] ::selection { background: rgba(255, 61, 242, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+    [data-theme="dark"] h1 { animation: none; }
+    [data-theme="dark"] * { transition: none !important; }
+}

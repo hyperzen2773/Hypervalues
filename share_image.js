@@ -329,6 +329,104 @@ const HVImage = (function () {
         ctx.fillText(location.host + folder, x, y);
     }
 
+
+    // ---- charts for the picture: the ideology map and the political family radar (needs charts.js; skipped without it) ----
+    function chartPanel(ctx, th, x, y, w, h, title) {
+        roundRect(ctx, x, y, w, h, 24);
+        ctx.fillStyle = th.card; ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = th.border; ctx.stroke();
+        ctx.fillStyle = th.text; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.font = font(BOLD, 24);
+        ctx.fillText(title, x + 22, y + 38);
+    }
+    function halo(ctx, th, text, x, y, size, color, align) {
+        ctx.font = font(BOLD, size); ctx.textAlign = align || 'center';
+        ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = th.card; ctx.strokeText(text, x, y);
+        ctx.fillStyle = color; ctx.fillText(text, x, y);
+    }
+    function drawMapPanel(ctx, th, answers, shown, x, y, w, h) {
+        chartPanel(ctx, th, x, y, w, h, 'Ideology map');
+        const m = HVCharts.model();
+        const px = x + 26, py = y + 56, pw = w - 52, ph = h - 56 - 22;
+        const xs = m.pos.map(p => p[0]), ys = m.pos.map(p => p[1]);
+        const x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+        const sx = v => px + (v - x0) / (x1 - x0) * pw, sy = v => py + ph - (v - y0) / (y1 - y0) * ph;
+        ctx.strokeStyle = th.border; ctx.lineWidth = 1.5; ctx.setLineDash([6, 8]);
+        ctx.beginPath(); ctx.moveTo(sx(0), py); ctx.lineTo(sx(0), py + ph); ctx.moveTo(px, sy(0)); ctx.lineTo(px + pw, sy(0)); ctx.stroke();
+        ctx.setLineDash([]);
+        const full = HV.rankIdeologies(answers), prob = {};
+        full.forEach(r => { prob[r.label] = r.probability; });
+        m.labels.forEach((l, i) => {
+            ctx.globalAlpha = 0.7; ctx.fillStyle = (labelColors[l] || '#7a7a7a').slice(0, 7);
+            ctx.beginPath(); ctx.arc(sx(m.pos[i][0]), sy(m.pos[i][1]), 4, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        let ax = 0, ay = 0, as = 0;
+        m.labels.forEach((l, i) => { const p = prob[l] || 0; ax += p * m.pos[i][0]; ay += p * m.pos[i][1]; as += p; });
+        const top = shown.slice(0, 3).map(r => r.label), placed = [];
+        if (as > 0) {
+            const cx = sx(ax / as), cy = sy(ay / as);
+            ctx.strokeStyle = '#22e6ff'; ctx.globalAlpha = 0.45; ctx.lineWidth = 2; ctx.setLineDash([4, 6]);
+            top.forEach(l => { const i = m.labels.indexOf(l); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx(m.pos[i][0]), sy(m.pos[i][1])); ctx.stroke(); });
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
+            top.forEach(l => {
+                const i = m.labels.indexOf(l), tx = sx(m.pos[i][0]), ty = sy(m.pos[i][1]);
+                ctx.fillStyle = (labelColors[l] || '#7a7a7a').slice(0, 7);
+                ctx.beginPath(); ctx.arc(tx, ty, 7, 0, Math.PI * 2); ctx.fill();
+                ctx.lineWidth = 2.5; ctx.strokeStyle = th.text; ctx.stroke();
+                let ly = ty - 14;
+                for (let t = 0; t < 12 && placed.some(p => Math.abs(p[0] - tx) < 150 && Math.abs(p[1] - ly) < 20); t++) ly -= 20;
+                placed.push([tx, ly]);
+                halo(ctx, th, l, Math.max(px + 80, Math.min(px + pw - 80, tx)), ly, 17, th.text);
+            });
+            ctx.fillStyle = 'rgba(34,230,255,0.3)'; ctx.beginPath(); ctx.arc(cx, cy, 17, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.lineWidth = 4; ctx.strokeStyle = '#22e6ff'; ctx.stroke();
+            halo(ctx, th, 'YOU', cx, cy + 34, 20, '#0aa9c0');
+        }
+    }
+    function drawFamilyPanel(ctx, th, answers, x, y, w, h) {
+        chartPanel(ctx, th, x, y, w, h, 'Political family');
+        const f = HVCharts.families(HV.rankIdeologies(answers)), groups = f.groups, share = f.share;
+        const max = Math.max.apply(null, groups.map(g => share[g])) || 1;
+        const cx = x + w / 2, cy = y + 56 + (h - 56) / 2, R = Math.min(w / 2 - 62, (h - 56) / 2 - 26);
+        const ang = i => -Math.PI / 2 + i * 2 * Math.PI / groups.length;
+        const pt = (i, r) => [cx + Math.cos(ang(i)) * r, cy + Math.sin(ang(i)) * r];
+        const poly = (rad) => { ctx.beginPath(); groups.forEach((g, i) => { const p = pt(i, rad(g)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.closePath(); };
+        ctx.strokeStyle = th.border; ctx.lineWidth = 1.5;
+        [0.25, 0.5, 0.75, 1].forEach(k => { poly(() => R * k); ctx.stroke(); });
+        groups.forEach((g, i) => { const p = pt(i, R); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p[0], p[1]); ctx.stroke(); });
+        const rad = g => R * Math.pow(share[g] / max, 0.3);
+        poly(rad); ctx.fillStyle = 'rgba(34,230,255,0.22)'; ctx.fill();
+        ctx.strokeStyle = '#22e6ff'; ctx.lineWidth = 3.5; ctx.stroke();
+        const best = groups.slice().sort((a, b) => share[b] - share[a]).slice(0, 3);
+        groups.forEach((g, i) => { const p = pt(i, rad(g)); ctx.fillStyle = '#22e6ff'; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI * 2); ctx.fill(); });
+        best.forEach(g => {
+            const i = groups.indexOf(g), p = pt(i, R + 16);
+            const align = Math.abs(p[0] - cx) < 12 ? 'center' : (p[0] > cx ? 'left' : 'right');
+            ctx.font = font(BOLD, 17);
+            const tw = ctx.measureText(g).width;
+            let lx = p[0];                                         // keep the name inside the panel
+            if (align === 'left') lx = Math.min(lx, x + w - 14 - tw);
+            else if (align === 'right') lx = Math.max(lx, x + 14 + tw);
+            halo(ctx, th, g, lx, p[1] + 6, 17, th.text, align);
+        });
+    }
+    function drawCharts(ctx, th, answers, ranked, x, y, w, h, kind) {
+        if (typeof HVCharts === 'undefined' || h < 160) return;
+        try {
+            if (kind === 'phone') {
+                const gap = 24, cw = (w - gap) / 2;
+                drawMapPanel(ctx, th, answers, ranked, x, y, cw, h);
+                drawFamilyPanel(ctx, th, answers, x + cw + gap, y, cw, h);
+            } else {
+                const gap = 20, cw = (w - gap) / 2;
+                drawMapPanel(ctx, th, answers, ranked, x, y, cw, h);
+                drawFamilyPanel(ctx, th, answers, x + cw + gap, y, cw, h);
+            }
+        } catch (e) { console.error(e); }
+    }
+
     // The picture of one kind, `factor` times bigger than 1080 x 1920 or 1920 x 1080 (same proportions)
     function draw(kind, answers, ranked, icons, makeCanvas, factor) {
         const { w, h } = SIZES[kind];
@@ -342,13 +440,17 @@ const HVImage = (function () {
         const blocks = valueBlocks(answers);
         const pad = 60;
         if (kind === 'phone') {
-            const y = drawSummary(ctx, th, ranked, pad, pad, w - 2 * pad, kind);
+            let y = drawSummary(ctx, th, ranked, pad, pad, w - 2 * pad, kind);
+            const chartH = 400;
+            drawCharts(ctx, th, answers, ranked, pad, y + 4, w - 2 * pad, chartH, kind);
+            y += chartH + 20;
             const region = { x: pad, y: y + 16, w: w - 2 * pad, h: h - (y + 16) - pad - 30 };
             drawBlocks(ctx, th, icons, blocks, region, [1, 2, 3], 36);
             drawFooter(ctx, th, pad, h - pad + 4);
         } else {
-            const left = 600;
-            drawSummary(ctx, th, ranked, pad, pad, left, kind);
+            const left = 640;
+            const endY = drawSummary(ctx, th, ranked, pad, pad, left, kind);
+            drawCharts(ctx, th, answers, ranked, pad, endY + 6, left, h - pad - 40 - (endY + 6), kind);
             drawFooter(ctx, th, pad, h - pad + 4);
             const x = pad + left + 56;
             drawBlocks(ctx, th, icons, blocks, { x, y: pad, w: w - x - pad, h: h - 2 * pad }, [2, 3, 4], 40);

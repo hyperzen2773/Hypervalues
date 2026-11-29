@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HyperValues</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="neon.css">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <script src="theme.js"></script>
     <script src="linebreak.js"></script>
@@ -26,6 +27,8 @@
             </div>
         </div>
 
+        <div id="hv-charts"></div>
+
         <div class="button-container">
             <button id="clear-button" style="display: none;">Clear all</button>
             <div id="download-row" class="download-row" style="display: none;">
@@ -43,6 +46,7 @@
     <script src="data.js"></script>
     <script src="scoring.js"></script>
     <script src="share_image.js"></script>
+    <script src="charts.js"></script>
     <script>
         let answers = HV.loadAnswers();
         const isCustomResult = () => localStorage.getItem('hvResultMode') === 'custom';
@@ -191,6 +195,7 @@
             renderLists();
             renderResults();
             fitNames();
+            if (typeof HVCharts !== "undefined") HVCharts.update(answers);
         }
 
         byId('download-button').onclick = async () => {
