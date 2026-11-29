@@ -56,3 +56,11 @@ window.addEventListener('keydown', event => {
     if (/^[1-9]$/.test(event.key) && list[Number(event.key) - 1] && list.length > Number(event.key)) list[Number(event.key) - 1].click();
     else if (event.key === 'Backspace' || event.key === 'ArrowLeft') { event.preventDefault(); list[list.length - 1].click(); }
 });
+
+// the page is scrolled: the strip of icons sticks at the top and must keep clear of the corner of the theme button
+(function () {
+    let state = false;
+    const check = () => { const now = window.scrollY > 24; if (now !== state) { state = now; document.body.classList.toggle('hv-scrolled', now); } };
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('DOMContentLoaded', check);
+})();

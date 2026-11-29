@@ -13,6 +13,27 @@
         <h1>Changelog</h1>
 
         <div class="description-box">
+            <h3>3.14.6 - 28.11.2026</h3>
+            <ul>
+                <li>The buttons of the results page are one strip of icons at the top, with the name of each under it and no frames: Menu, Download, Discord, Clear and Explore, and in Custom Pages also Edit, Import, Export and Link. It stays on one line however many there are: move it sideways to reach the rest. It stays at the top of the screen when you scroll.</li>
+                <li>Download opens a page with a row for each size (1x, 2x, 3x). Tap a row to make the pictures at that size, or the triangle at the top to close the page.</li>
+                <li>Every category on the results page has a triangle that folds it. A category with no values starts folded, and what you fold is remembered.</li>
+                <li>The tabs of Explore and of the editor, the buttons of the Pack tab and the buttons of a pack link page are the same strip, so none of them breaks into several lines.</li>
+            </ul>
+        </div>
+
+        <div class="description-box">
+            <h3>3.14.5 - 27.11.2026</h3>
+            <ul>
+                <li>Pack links: the Pack tab of the editor has a Link button (and the bar above the results in Custom Pages has a link icon) that copies an address holding the whole pack, as short as it can be made. A pack with one value or one ideology is about 60 to 120 letters, and a pack of 8 values and 5 ideologies about 1,000 (its plain text would take 6 times more). The message says how many characters the link has, because Discord takes 2,000 in a message. A pack with its own pictures is longer, and one that does not fit can still be exported as a file.</li>
+                <li>Opening a pack link shows what the pack holds and one button to use it. The pack that was in use is kept in the editor's History.</li>
+                <li>The picture you share now names the pack (instead of only Custom) and has the Discord invite at the bottom, beside the address of the site.</li>
+                <li>A Discord icon sits in the row under the results. On a phone that row shows icons only, so it still fits on one line.</li>
+                <li>For the maintainer: tools/check_link.js keeps links that were made once and checks that they still open. link_primer.js is frozen: never change it once links exist (tools/build_link_primer.js says how a better one is added).</li>
+            </ul>
+        </div>
+
+        <div class="description-box">
             <h3>3.14.4 - 26.11.2026</h3>
             <ul>
                 <li>The buttons under the results are icons now (clear, download, back to menu), and Explore is one more button in the same row. It takes the place of the lists of values while it is open, so the page is no longer than before. Each tab has an icon and a word, with one sentence under the tabs saying what it does.</li>

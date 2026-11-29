@@ -32,6 +32,8 @@ const HVUI = (function () {
         minus: '<path d="M5 12h14"/>',
         home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/>',
         download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/>',
+        up: '<path d="m6 15 6-6 6 6"/>',
+        down: '<path d="m6 9 6 6 6-6"/>',
         browse: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
         questions: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 17h.01"/>'
     };
@@ -47,19 +49,40 @@ const HVUI = (function () {
         if (onClick) node.onclick = onClick;
         return node;
     }
-    // a round button with a short word under it
-    function labeled(name, label, onClick) {
-        const box = document.createElement('div');
-        box.className = 'hv-labeled';
-        const button = round(name, label, onClick);
-        box.appendChild(button);
-        const text = document.createElement('span');
-        text.textContent = label;
-        box.appendChild(text);
-        box.button = button;
-        return box;
+    // The strip: icons with their names under them, no frames, one line. When there are more than fit, the strip is
+    // moved sideways with a finger or the wheel; the last icon that shows is cut by the edge to say there is more.
+    function bar(items, className) {
+        const strip = document.createElement('div');
+        strip.className = 'hv-bar' + (className ? ' ' + className : '');
+        strip.setAttribute('role', 'toolbar');
+        (items || []).forEach(item => { if (item) strip.appendChild(item); });
+        // the wheel of a mouse moves the strip sideways, as there is no scroll bar to take hold of
+        strip.addEventListener('wheel', event => {
+            if (strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+            strip.scrollLeft += event.deltaY;
+            event.preventDefault();
+        }, { passive: false });
+        return strip;
     }
-    function setIcon(node, name) { node.innerHTML = svg(name); }
+    // one icon of the strip. options: href (a link), img (a picture instead of the icon), on (it is the one chosen)
+    function barItem(icon, label, onClick, options) {
+        const o = options || {};
+        const node = document.createElement(o.href ? 'a' : 'button');
+        node.className = 'hv-bar-item' + (o.on ? ' hv-on' : '');
+        if (o.href) { node.href = o.href; node.target = '_blank'; node.rel = 'noopener noreferrer'; } else node.type = 'button';
+        node.innerHTML = (o.img ? '<img src="' + o.img + '" alt="">' : svg(icon)) + '<span></span>';
+        node.lastChild.textContent = label;
+        node.setAttribute('aria-label', label);
+        if (onClick) node.onclick = onClick;
+        return node;
+    }
+    // a button of the strip with a button inside that can be asked twice, as the old round buttons with a word
+    function labeled(name, label, onClick) {
+        const node = barItem(name, label, onClick);
+        node.button = node;
+        return node;
+    }
+    function setIcon(node, name) { const old = node.querySelector('svg'); if (old) old.outerHTML = svg(name); else node.innerHTML = svg(name); }
 
     let toastNode = null, toastTimer = 0;
     // a short message (a mistake, in red); it goes away by itself
@@ -130,5 +153,50 @@ const HVUI = (function () {
             toast('This browser did not allow copying.', true);
         }
     }
-    return { svg, round, labeled, setIcon, toast, arm, importPack, hasChanges, copyPack };
+    // the link codec is large, so it is loaded when a link is made or opened, not with every page
+    function loadScripts(files) {
+        return files.reduce((chain, file) => chain.then(() => new Promise((resolve, reject) => {
+            const tag = document.createElement('script');
+            tag.src = file;
+            tag.onload = resolve;
+            tag.onerror = () => reject(new Error('Could not load ' + file));
+            document.head.appendChild(tag);
+        })), Promise.resolve());
+    }
+    const linkReady = () => (typeof HVLink !== 'undefined' ? Promise.resolve() : loadScripts(['link_primer.js', 'link_codec.js']));
+    // shows the link where it can be selected, when the browser does not let it be copied
+    function showLink(url) {
+        const wrap = document.createElement('div');
+        wrap.className = 'hv-modal';
+        wrap.onclick = event => { if (event.target === wrap) wrap.remove(); };
+        const box = document.createElement('div');
+        box.className = 'hv-modal-body';
+        const input = document.createElement('input');
+        input.className = 'hv-input';
+        input.readOnly = true;
+        input.value = url;
+        input.setAttribute('aria-label', 'Link');
+        input.onfocus = () => input.select();
+        box.appendChild(round('x', 'Close', () => wrap.remove(), true));
+        box.appendChild(input);
+        const copy = round('copy', 'Copy', () => { input.select(); try { document.execCommand('copy'); toast('\u2713'); } catch (e) { toast('\u2717', true); } });
+        copy.style.margin = '14px auto 0';
+        box.appendChild(copy);
+        wrap.appendChild(box);
+        document.body.appendChild(wrap);
+        input.focus();
+    }
+    // makes the link of a pack and copies it; says how many characters it has, as a message holds 2000 on Discord
+    function copyPackLink(pack) {
+        if (!pack || (HVPack.summary(pack) === 'no changes' && !Object.keys(pack.categories.rename).length)) { toast('Nothing to share yet.', true); return; }
+        toast('\u2026');
+        linkReady().then(() => setTimeout(() => {
+            const url = HVLink.url(pack);
+            if (url === null) { toast('This pack is too big for a link. Export it as a file.', true); return; }
+            const note = url.length > 2000 ? url.length + ' characters. Discord takes 2000 in a message.' : '\u2713 ' + url.length;
+            const done = () => toast(note, url.length > 2000);
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => showLink(url)); else showLink(url);
+        }, 30), () => toast('The link could not be made.', true));
+    }
+    return { svg, round, bar, barItem, labeled, loadScripts, linkReady, copyPackLink, setIcon, toast, arm, importPack, hasChanges, copyPack };
 })();

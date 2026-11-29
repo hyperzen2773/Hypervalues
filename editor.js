@@ -1039,11 +1039,12 @@
             change(pack => { pack.name = text; }, false);
         };
         body.appendChild(name);
-        const tools = el('div', 'hv-tools');
+        const tools = HVUI.bar();
         tools.appendChild(HVUI.labeled('export', 'Export', () => HVPack.download(draft)));
         const importBox = HVUI.labeled('import', 'Import');
         if (HVUI.hasChanges()) HVUI.arm(importBox.button, 'import', HVUI.importPack); else importBox.button.onclick = HVUI.importPack;
         tools.appendChild(importBox);
+        tools.appendChild(HVUI.labeled('link', 'Link', () => HVUI.copyPackLink(draft)));
         tools.appendChild(HVUI.labeled('copy', 'Copy', () => HVUI.copyPack(draft)));
         tools.appendChild(HVUI.labeled('mine', 'History', () => openModal(box => {
             const list = el('div', 'hv-versions');
@@ -1071,10 +1072,10 @@
     }
 
     // ---------------------------------------------------------------------------------------------
+    const TAB_ICONS = { values: 'browse', ideologies: 'tag', questions: 'questions', pack: 'save' };
     function renderTabs() {
         TABS.forEach(([key, text]) => {
-            const node = textButton(text, () => switchTab(key));
-            if (view.tab === key) node.classList.add('hv-on');
+            const node = HVUI.barItem(TAB_ICONS[key], text, () => switchTab(key), { on: view.tab === key });
             node.setAttribute('role', 'tab');
             node.setAttribute('aria-selected', view.tab === key ? 'true' : 'false');
             tabsHolder.appendChild(node);

@@ -979,9 +979,6 @@ a:hover {
 }
 .hv-toast.hv-bad { color: #d6453d; }
 
-.hv-tabs { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; margin: -20px 0 22px; padding: 14px 0 10px; background-color: var(--bg-color); }
-.hv-tabs button { padding: 10px 20px; }
-.hv-tabs button.hv-on, .hv-pill.hv-on { background-color: var(--text-primary); color: var(--bg-color); }
 
 .hv-input {
     width: 100%;
@@ -1092,8 +1089,6 @@ body.hv-has-sheet .main-container { padding-bottom: 230px; }
 .hv-toggle { display: flex; align-items: center; justify-content: center; gap: 10px; }
 
 @media (max-width: 800px) {
-    .hv-tabs { margin-top: -10px; }
-    .hv-tabs button { padding: 8px 14px; font-size: 0.95rem; }
     #question .hv-edit-text { font-size: 1.15rem; }
     .hv-modal-body { padding: 18px 14px; }
 }
@@ -1125,17 +1120,9 @@ button.hv-on { background-color: var(--text-primary); color: var(--bg-color); }
 }
 
 /* ---------- the round buttons keep their shape inside the button rows; Explore is a panel of the results page ---------- */
-button.hv-round { min-width: 0; max-width: none; width: 44px; height: 44px; padding: 0; }
 button.hv-round.hv-small { width: 34px; height: 34px; }
-.button-container button.hv-entry, button.hv-entry { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; max-width: none; width: auto; padding: 9px 16px; border-radius: 50px; font-size: 0.95rem; }
-a.hv-entry { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--border-color); border-radius: 50px; background-color: var(--card-bg); color: var(--text-primary); font-size: 0.95rem; font-weight: 700; text-decoration: none; }
-.hv-entry svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
-.hv-iconrow { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px; }
-.hv-iconrow .download-row { width: auto; align-items: center; }
-.hv-iconrow .download-row select { height: 44px; }
 #explore-panel { width: 100%; flex-direction: column; align-items: center; }
 #explore-panel:not([style*="none"]) { display: flex; }
-.hv-tabs2 { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; width: 100%; margin: 0 0 4px; }
 .hv-caption { max-width: 560px; margin: 8px 0 14px; color: var(--text-dim); font-size: 0.95rem; line-height: 1.45; text-align: center; }
 .hv-view { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
 .hv-view .category-section { margin-bottom: 14px; }
@@ -1146,7 +1133,49 @@ a.hv-entry { display: inline-flex; align-items: center; justify-content: center;
 .hv-stat span { color: var(--text-dim); font-size: 0.8rem; }
 .hv-slotbox { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 130px; }
 .hv-slotname { font-size: 0.9rem; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-.hv-labeled { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-dim); font-size: 0.8rem; font-weight: 700; }
-body.hv-shared #values-container, body.hv-shared #results-panel, body.hv-shared #clear-button, body.hv-shared #download-row, body.hv-shared #explore-button { display: none !important; }
+body.hv-shared #values-container, body.hv-shared #results-panel, body.hv-shared #clear-button, body.hv-shared #download-button, body.hv-shared #explore-button { display: none !important; }
 
 .hv-cell .closest-pill { font-size: 0.9rem; max-width: 100%; text-align: center; }
+
+
+
+/* ---------- the strip of icons: no frames, the icon with its name under it, one line, moved sideways when there are more than fit ---------- */
+.hv-bar { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: flex-start; gap: 4px; width: 100%; box-sizing: border-box; padding: 4px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.hv-bar::-webkit-scrollbar { display: none; }
+.hv-bar.hv-stick { position: sticky; top: 0; z-index: 30; background-color: var(--bg-color); }
+.hv-bar-item, button.hv-bar-item, a.hv-bar-item {
+    position: relative; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    min-width: 62px; width: auto; max-width: none; height: auto; margin: 0; padding: 6px 8px 8px;
+    background: none; border: 0; border-radius: 0; box-shadow: none; transform: none;
+    color: var(--text-dim); font-family: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.1; text-decoration: none; cursor: pointer;
+}
+.hv-bar-item:hover, button.hv-bar-item:hover { background: none; color: var(--text-primary); transform: none; box-shadow: none; }
+.hv-bar-item svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.hv-bar-item img { width: 26px; height: 26px; border-radius: 6px; }
+.hv-bar-item span { white-space: nowrap; }
+.hv-bar-item.hv-on { color: var(--text-primary); }
+.hv-bar-item.hv-on::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 2px; border-radius: 2px; background-color: currentColor; }
+.hv-bar-item.hv-armed { color: var(--text-primary); }
+.hv-bar-item[disabled] { opacity: 0.5; }
+.hv-tabs2 { margin: 0 0 4px; }
+/* once the page is scrolled the strip sticks at the top, under the corner of the theme button: keep the last icon clear of it */
+body.hv-scrolled .hv-bar.hv-stick { padding-right: 84px; }
+
+/* ---------- a title that folds what is under it: a triangle with no base ---------- */
+.hv-fold, button.hv-fold { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 30px; height: 30px; min-width: 0; padding: 0; margin: 0; background: none; border: 0; border-radius: 0; box-shadow: none; transform: none; color: inherit; cursor: pointer; }
+.hv-fold:hover, button.hv-fold:hover { background: none; box-shadow: none; transform: none; }
+.hv-fold svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.15s; }
+.hv-foldable { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.hv-collapsed .hv-fold svg { transform: rotate(-90deg); }
+.category-section.hv-collapsed .values-flex-container { display: none !important; }
+.category-section { scroll-margin-top: 96px; }
+
+/* ---------- a page that opens over the page: the download sizes, one row each ---------- */
+.hv-page { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background-color: var(--bg-color); }
+.hv-page-close, button.hv-page-close { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; width: 44px; height: 44px; }
+.hv-page-close svg { width: 30px; height: 30px; }
+.hv-page-rows { display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: auto; padding: 72px 20px 20px; box-sizing: border-box; }
+.hv-page-row, button.hv-page-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; min-width: 0; max-width: none; margin: 0; padding: 26px 8px; background: none; border: 0; border-bottom: 1px solid var(--border-color); border-radius: 0; box-shadow: none; transform: none; color: var(--text-primary); font-family: inherit; text-align: left; cursor: pointer; }
+.hv-page-row:hover, button.hv-page-row:hover { background-color: var(--card-bg); transform: none; box-shadow: none; }
+.hv-page-row strong { font-size: 2rem; }
+.hv-page-row span { color: var(--text-dim); font-size: 0.85rem; text-align: right; }

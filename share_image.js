@@ -239,9 +239,11 @@ const HVImage = (function () {
     // Title, the best match and the next closest ones, in a box of the given width starting at (x, y).
     function drawSummary(ctx, th, ranked, x, y, w, kind) {
         const compact = kind === 'computer';
-        // a picture made in custom mode says so, so it is not taken for a result of the site's own data
-        const version = ((document.querySelector('.version-text') || {}).textContent || '') +
-            ((typeof HVPack !== 'undefined' && HVPack.isCustom()) ? ' \u00b7 Custom' : '');
+        // a picture made in custom mode says so, with the name of the pack, so it is not taken for a result of the site's own data
+        const baseVersion = ((document.querySelector('.version-text') || {}).textContent || '').split(' \u00b7 ')[0];
+        const custom = typeof HVPack !== 'undefined' && HVPack.isCustom();
+        const pack = custom && HVPack.active && HVPack.active();
+        const packName = pack && pack.name && pack.name !== 'Custom pack' ? pack.name : 'Custom';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = th.text;
@@ -250,6 +252,14 @@ const HVImage = (function () {
         const titleW = ctx.measureText('HyperValues').width;
         ctx.fillStyle = th.dim;
         ctx.font = font(REGULAR, 28);
+        let version = baseVersion;
+        if (custom) {
+            // the name of the pack, cut with an ellipsis if it would run out of the picture
+            const room = w - titleW - 14 - ctx.measureText(baseVersion + ' \u00b7 ').width;
+            let shown = packName;
+            while (shown.length > 1 && ctx.measureText(shown).width > room) shown = shown.slice(0, -1);
+            version = baseVersion + ' \u00b7 ' + (shown === packName ? shown : shown.replace(/\s+$/, '') + '\u2026');
+        }
         ctx.fillText(version, x + titleW + 14, y + (compact ? 50 : 54));
         y += compact ? 96 : 100;
 
@@ -306,14 +316,20 @@ const HVImage = (function () {
     }
 
     // The address of the page, with a capital letter at the start of its folder: host.github.io/Hypervalues/
-    function drawFooter(ctx, th, x, y) {
-        if (!/^https?:$/.test(location.protocol)) return;
-        const folder = location.pathname.replace(/[^/]*$/, '').replace(/^\/([^/])/, (all, first) => '/' + first.toUpperCase());
+    // and, on the right, where to find the people who make the packs
+    const DISCORD_TEXT = 'discord.gg/Ba9Av3WSeG';
+    function drawFooter(ctx, th, x, y, width) {
         ctx.fillStyle = th.dim;
         ctx.font = font(REGULAR, 24);
-        ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillText(location.host + folder, x, y);
+        if (/^https?:$/.test(location.protocol)) {
+            const folder = location.pathname.replace(/[^/]*$/, '').replace(/^\/([^/])/, (all, first) => '/' + first.toUpperCase());
+            ctx.textAlign = 'left';
+            ctx.fillText(location.host + folder, x, y);
+        }
+        ctx.textAlign = 'right';
+        ctx.fillText(DISCORD_TEXT, x + width, y);
+        ctx.textAlign = 'left';
     }
 
     // The picture of one kind, `factor` times bigger than 1080 x 1920 or 1920 x 1080 (same proportions)
@@ -332,11 +348,11 @@ const HVImage = (function () {
             const y = drawSummary(ctx, th, ranked, pad, pad, w - 2 * pad, kind);
             const region = { x: pad, y: y + 16, w: w - 2 * pad, h: h - (y + 16) - pad - 30 };
             drawBlocks(ctx, th, icons, blocks, region, [1, 2, 3], 36);
-            drawFooter(ctx, th, pad, h - pad + 4);
+            drawFooter(ctx, th, pad, h - pad + 4, w - 2 * pad);
         } else {
             const left = 600;
             drawSummary(ctx, th, ranked, pad, pad, left, kind);
-            drawFooter(ctx, th, pad, h - pad + 4);
+            drawFooter(ctx, th, pad, h - pad + 4, w - 2 * pad);
             const x = pad + left + 56;
             drawBlocks(ctx, th, icons, blocks, { x, y: pad, w: w - x - pad, h: h - 2 * pad }, [2, 3, 4], 40);
         }

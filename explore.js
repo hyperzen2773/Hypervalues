@@ -33,14 +33,8 @@ const HVExplore = (function () {
     // ---------------------------------------------------------------------------------------------
     // Parts
     // ---------------------------------------------------------------------------------------------
-    function entry(icon, label, onClick, on) {
-        const node = el('button', 'hv-entry' + (on ? ' hv-on' : ''));
-        node.type = 'button';
-        node.innerHTML = HVUI.svg(icon) + '<span></span>';
-        node.lastChild.textContent = label;
-        node.onclick = onClick;
-        return node;
-    }
+    const entry = (icon, label, onClick, on) => HVUI.barItem(icon, label, onClick, { on });
+    const barRow = items => HVUI.bar(items);
     const note = text => el('p', 'hv-caption', text);
     function tile(cat, value, options) {
         const o = options || {};
@@ -198,7 +192,7 @@ const HVExplore = (function () {
             top.appendChild(node);
         });
         view.appendChild(top);
-        if (HVX.close(ranked) && picked.length === 1) view.appendChild(row([entry('compare', 'Close call: see what separates them', () => { picked = [ranked[0].label, ranked[1].label]; render(); })]));
+        if (HVX.close(ranked) && picked.length === 1) view.appendChild(barRow([entry('compare', 'Close call: see what separates them', () => { picked = [ranked[0].label, ranked[1].label]; render(); })]));
 
         if (picked.length === 1) {
             const g = HVX.explain(answers, picked[0]);
@@ -252,12 +246,8 @@ const HVExplore = (function () {
             view.appendChild(row([bubble(ranked[0].label, false)]));
             view.appendChild(row(ranked.slice(1).map(r => bubble(r.label, true))));
         }
-        const discord = el('a', 'hv-entry');
-        discord.href = DISCORD;
-        discord.target = '_blank';
-        discord.rel = 'noopener noreferrer';
-        discord.innerHTML = '<img src="discord.svg" alt="" width="22" height="22"><span>Discord</span>';
-        view.appendChild(row([
+        const discord = HVUI.barItem(null, 'Discord', null, { href: DISCORD, img: 'discord.svg' });
+        view.appendChild(barRow([
             entry('compare', 'Compare', () => { slotA = null; slotB = fetchStore('hvx_other'); answers = HV.loadAnswers(); go('compare'); }),
             entry('check', 'Use these', () => adopt(shared.answers)),
             discord
@@ -307,7 +297,7 @@ const HVExplore = (function () {
                 }));
                 else if (kind === 'version') body.appendChild(versionCards(v => { closeModal(); onPick({ kind: 'version', answers: v.a, custom: v.c, name: '' }); }, null));
             };
-            const row2 = el('div', 'hv-pills');
+            const row2 = HVUI.bar();
             const me = sourceMe();
             if (me) row2.appendChild(entry('me', 'Me', () => { closeModal(); onPick(me); }));
             row2.appendChild(entry('tag', 'Ideology', () => show('ideology')));
@@ -354,7 +344,7 @@ const HVExplore = (function () {
     function svgNode(tag, attrs) { const n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(k => n.setAttribute(k, attrs[k])); return n; }
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     function renderMap() {
-        view.appendChild(row([['radar', 'radar', 'Radar'], ['plane', 'map', 'Plane'], ['cube', 'cube', 'Cube']].map(([kind, icon, name]) => entry(icon, name, () => { mapKind = kind; render(); }, mapKind === kind))));
+        view.appendChild(barRow([['radar', 'radar', 'Radar'], ['plane', 'map', 'Plane'], ['cube', 'cube', 'Cube']].map(([kind, icon, name]) => entry(icon, name, () => { mapKind = kind; render(); }, mapKind === kind))));
         view.appendChild(note(MAP_NOTES[mapKind]));
         if (mapKind === 'radar') { renderRadar(); return; }
         const sp = HVX.build3();
@@ -486,7 +476,7 @@ const HVExplore = (function () {
         if (hasAnswers()) { const c = at(HVX.lensOfAnswers(lens, answers)); svg.appendChild(svgNode('circle', { cx: c[0], cy: c[1], r: 11, fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 3 })); }
         view.appendChild(svg);
         view.appendChild(tag);
-        view.appendChild(row([entry('undo', 'Reset the lens', () => { try { localStorage.removeItem('hvx_lens'); } catch (e) { /* none */ } render(); })]));
+        view.appendChild(barRow([entry('undo', 'Reset the lens', () => { try { localStorage.removeItem('hvx_lens'); } catch (e) { /* none */ } render(); })]));
     }
     function pickValue(onPick) {
         openModal(box => {
@@ -509,10 +499,10 @@ const HVExplore = (function () {
     // Saved
     // ---------------------------------------------------------------------------------------------
     function renderSaved() {
-        if (hasAnswers()) view.appendChild(row([entry('save', 'Save current values', () => { HVX.keep(answers); render(); })]));
+        if (hasAnswers()) view.appendChild(barRow([entry('save', 'Save current values', () => { HVX.keep(answers); render(); })]));
         view.appendChild(versionCards(v => {
             openModal(box => {
-                box.appendChild(row([
+                box.appendChild(barRow([
                     entry('check', 'Use these', () => adopt(v.a)),
                     entry('compare', 'Compare with mine', () => { slotA = sourceMe(); slotB = { kind: 'version', answers: v.a, custom: v.c, name: '' }; store('hvx_other', slotB); closeModal(); go('compare'); })
                 ]));
@@ -526,7 +516,7 @@ const HVExplore = (function () {
     let startKind = null;
     function renderStart() {
         const ways = [['start', 'Quiz', null, () => { location.href = custom ? 'results.html' : 'Instruction.html'; }], ['browse', 'Browse', 'browse', () => { startKind = 'browse'; render(); }], ['link', 'Link', 'link', () => { startKind = 'link'; render(); }], ['tag', 'Ideology', 'ideology', () => { startKind = 'ideology'; render(); }], ['mine', 'Saved', 'version', () => { startKind = 'version'; render(); }]];
-        view.appendChild(row(ways.map(([icon, name, kind, run]) => entry(icon, name, run, kind && startKind === kind))));
+        view.appendChild(barRow(ways.map(([icon, name, kind, run]) => entry(icon, name, run, kind && startKind === kind))));
         if (startKind === 'browse') {
             view.appendChild(note('Tap a value, then slide to say how much you agree.'));
             const list = el('div', 'category-list');
@@ -580,7 +570,7 @@ const HVExplore = (function () {
         nav.textContent = '';
         if (tab !== 'shared') {
             TABS.forEach(([key, icon, label]) => nav.appendChild(entry(icon, label, () => { startKind = null; go(key); }, key === tab)));
-            if (hasAnswers()) nav.appendChild(HVUI.round('link', 'Copy link', copyLink, true));
+            if (hasAnswers()) nav.appendChild(entry('link', 'Link', copyLink));
         }
         const found = TABS.find(t => t[0] === tab);
         caption.textContent = found ? found[3] : SHARED_CAPTION;
@@ -589,8 +579,7 @@ const HVExplore = (function () {
     }
     function mount(panel) {
         panel.textContent = '';
-        nav = el('div', 'hv-tabs2');
-        nav.setAttribute('role', 'tablist');
+        nav = HVUI.bar(null, 'hv-tabs2');
         caption = el('p', 'hv-caption');
         view = el('div', 'hv-view');
         panel.appendChild(nav);

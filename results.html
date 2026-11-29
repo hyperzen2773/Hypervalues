@@ -13,8 +13,10 @@
     <div class="main-container">
         <div class="title-container">
             <h1>HyperValues</h1>
-            <span class="version-text">v3.14.4</span>
+            <span class="version-text">v3.14.6</span>
         </div>
+
+        <nav id="iconbar" class="hv-bar hv-stick" role="toolbar" aria-label="Tools"></nav>
 
         <div id="values-container" class="category-list"></div>
         <div id="explore-panel" style="display: none;"></div>
@@ -26,18 +28,9 @@
             </div>
         </div>
 
-        <div class="button-container hv-iconrow">
-            <button id="clear-button" class="hv-round" aria-label="Clear all" title="Clear all" style="display: none;"></button>
-            <div id="download-row" class="download-row" style="display: none;">
-                <button id="download-button" class="hv-round" aria-label="Download image" title="Download image"></button>
-                <select id="image-scale" aria-label="Image size" title="Image size">
-                    <option value="1">1x</option>
-                    <option value="2">2x</option>
-                    <option value="3">3x</option>
-                </select>
-            </div>
-            <button id="explore-button" class="hv-entry" type="button"></button>
-            <button id="home-button" class="hv-round" aria-label="Back to menu" title="Back to menu" onclick="location.href='index.html'"></button>
+        <div id="download-page" class="hv-page" style="display: none;" role="dialog" aria-label="Download">
+            <button id="download-close" class="hv-fold hv-page-close" type="button" aria-label="Close"></button>
+            <div id="download-rows" class="hv-page-rows"></div>
         </div>
     </div>
 
@@ -54,10 +47,29 @@
         let answers = HV.loadAnswers();
 
         const byId = id => document.getElementById(id);
-        byId('clear-button').innerHTML = HVUI.svg('trash');
-        byId('download-button').innerHTML = HVUI.svg('download');
-        byId('home-button').innerHTML = HVUI.svg('home');
-        byId('explore-button').innerHTML = HVUI.svg('map') + '<span>Explore</span>';
+        // the strip at the top: one line, the icons with their names, moved sideways when there are more than fit
+        const iconbar = byId('iconbar');
+        const barItems = {
+            home: HVUI.barItem('home', 'Menu', () => { location.href = 'index.html'; }),
+            download: HVUI.barItem('download', 'Download', () => openDownload()),
+            clear: HVUI.barItem('trash', 'Clear'),
+            explore: HVUI.barItem('map', 'Explore'),
+            discord: HVUI.barItem(null, 'Discord', null, { href: 'https://discord.gg/Ba9Av3WSeG', img: 'discord.svg' })
+        };
+        barItems.home.id = 'home-button';
+        barItems.download.id = 'download-button';
+        barItems.clear.id = 'clear-button';
+        barItems.explore.id = 'explore-button';
+        barItems.discord.id = 'discord-link';
+        [barItems.home, barItems.download, barItems.discord, barItems.clear, barItems.explore].forEach(item => iconbar.appendChild(item));
+        barItems.download.style.display = 'none';
+        barItems.clear.style.display = 'none';
+        HVCustomBar.add(iconbar);
+
+        // what a category shows is folded and unfolded with its title; a category with no values starts folded
+        let folded = {};
+        try { folded = JSON.parse(localStorage.getItem('hvFolded') || '{}') || {}; } catch (e) { folded = {}; }
+        const saveFolded = () => { try { localStorage.setItem('hvFolded', JSON.stringify(folded)); } catch (e) { /* no storage */ } };
 
         function makeTile(href, title) {
             const tile = document.createElement('a');
@@ -79,8 +91,16 @@
                 section.id = `cat-${category}`;
 
                 const title = document.createElement('h2');
-                title.className = 'category-title';
-                title.innerText = categoryTitles[category] || category;
+                title.className = 'category-title hv-foldable';
+                const fold = document.createElement('button');
+                fold.type = 'button';
+                fold.className = 'hv-fold';
+                fold.innerHTML = HVUI.svg('down');
+                fold.setAttribute('aria-label', categoryTitles[category] || category);
+                const heading = document.createElement('span');
+                heading.textContent = categoryTitles[category] || category;
+                title.appendChild(fold);
+                title.appendChild(heading);
                 section.appendChild(title);
 
                 const flex = document.createElement('div');
@@ -124,6 +144,16 @@
                 flex.appendChild(add);
 
                 section.appendChild(flex);
+                const hasValues = !!(list && list.length);
+                const startsFolded = location.hash === `#cat-${category}` ? false : (category in folded ? folded[category] : !hasValues);
+                section.classList.toggle('hv-collapsed', startsFolded);
+                fold.setAttribute('aria-expanded', String(!startsFolded));
+                title.onclick = () => {
+                    const now = section.classList.toggle('hv-collapsed');
+                    folded[category] = now;
+                    saveFolded();
+                    fold.setAttribute('aria-expanded', String(!now));
+                };
                 container.appendChild(section);
             });
         }
@@ -141,7 +171,7 @@
             const touched = categories.some(category => answers[category]);
             panel.style.display = touched ? '' : 'none';
             byId('clear-button').style.display = touched ? '' : 'none';
-            byId('download-row').style.display = touched ? '' : 'none';
+            byId('download-button').style.display = touched ? '' : 'none';
             if (!touched) return;
 
             const ranked = HV.closestIdeologies(answers, null, 1 + HV.CLOSEST_COUNT);
@@ -202,10 +232,30 @@
             fitNames();
         }
 
-        byId('download-button').onclick = async () => {
+        // Download opens a page with a row for each size; a tap on a row makes the pictures at that size
+        function closeDownload() { byId('download-page').style.display = 'none'; }
+        function openDownload() {
+            const rows = byId('download-rows');
+            rows.textContent = '';
+            [1, 2, 3].forEach(scale => {
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'hv-page-row';
+                const size = Object.keys(HVImage.SIZES).map(kind => `${HVImage.SIZES[kind].w * scale} \u00d7 ${HVImage.SIZES[kind].h * scale}`).join('  \u00b7  ');
+                row.innerHTML = '<strong></strong><span></span>';
+                row.firstChild.textContent = scale + 'x';
+                row.lastChild.textContent = size;
+                row.onclick = () => { closeDownload(); runDownload(scale); };
+                rows.appendChild(row);
+            });
+            byId('download-page').style.display = '';
+            byId('download-close').focus();
+        }
+        byId('download-close').innerHTML = HVUI.svg('up');
+        byId('download-close').onclick = closeDownload;
+        document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDownload(); });
+        async function runDownload(wanted) {
             const button = byId('download-button');
-            const label = button.innerHTML;
-            const wanted = Number(byId('image-scale').value) || 1;
             button.disabled = true;
             button.style.opacity = '0.5';
             try {
@@ -219,10 +269,9 @@
             } catch (e) {
                 alert('The image could not be created in this browser.');
             }
-            button.innerHTML = label;
             button.style.opacity = '';
             button.disabled = false;
-        };
+        }
 
         byId('clear-button').onclick = () => {
             if (!confirm('Clear all your values?')) return;
