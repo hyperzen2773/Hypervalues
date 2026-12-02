@@ -1,0 +1,27 @@
+name: Share a pack
+description: A pack from Custom Pages that you think others would like, or that you want added to the quiz
+labels: [pack-submission]
+body:
+  - type: markdown
+    attributes:
+      value: A bot reads the pack and says whether the site can open it. A maintainer reads it after that.
+  - type: input
+    id: name
+    attributes:
+      label: Name of the pack
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: What does it change, and why?
+    validations:
+      required: true
+  - type: textarea
+    id: pack
+    attributes:
+      label: The pack
+      description: Open Pack in the editor, copy the text of the pack and paste it here
+      render: json
+    validations:
+      required: true

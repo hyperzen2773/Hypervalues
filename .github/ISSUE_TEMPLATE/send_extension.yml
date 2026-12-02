@@ -1,0 +1,20 @@
+name: Send an extension
+description: The address of a text file of links (values, ideologies, questions ...). If every link is valid, it is listed at once
+labels: [extension-submission]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A bot downloads the file, reads every link in it, checks them, and if it is valid adds it to the list on the Extensions page as **not reviewed**. People choose what they use; nothing is added to anyone's quiz without their choice. See EXTENSIONS.md for the format.
+  - type: input
+    id: link
+    attributes:
+      label: Address of the file of links
+      description: The address of the text file with one link on each line (for example a raw.githubusercontent.com link). The server must allow other sites to read it (CORS).
+      placeholder: https://raw.githubusercontent.com/you/your-extension/main/links.txt
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: What is in it?

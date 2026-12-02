@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Suggest a value or an ideology, or report a wrong stance
+    url: https://github.com/hyperzen2773/hypervalues-core/issues/new/choose
+    about: The data lives in the core extension
+  - name: Talk on Discord
+    url: https://discord.gg/Ba9Av3WSeG
+    about: Questions, ideas and chat

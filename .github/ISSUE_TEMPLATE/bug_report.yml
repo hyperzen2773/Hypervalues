@@ -1,0 +1,43 @@
+name: Something does not work
+description: A page, a button or a result that is wrong
+labels: [bug]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The address or the name of the page
+      placeholder: results.html, the editor, Explore > Lens ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Step by step, so that someone else can do the same
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened?
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Normal pages, Custom Pages, Both / not sure]
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Safari on iPhone, Chrome on Windows ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the top of the pages, next to the name
+      placeholder: v3.14.8
