@@ -1,0 +1,24 @@
+data:
+  - changed-files:
+      - any-glob-to-any-file: [data.js, hvext.js, link_items.js, link_codec.js, link_primer.js, link.html, link_page.js, registry.json, EXTENSIONS.md]
+scoring:
+  - changed-files:
+      - any-glob-to-any-file: [scoring.js, hvx.js]
+custom-pages:
+  - changed-files:
+      - any-glob-to-any-file: [editor.js, editor.html, pack.js, pack.html, pack_link.js, link_codec.js, link_primer.js, pick.js, pick.html, custom_ui.js, custom_bar.js, extensions.js, extensions.html]
+explore:
+  - changed-files:
+      - any-glob-to-any-file: [explore.js]
+quiz:
+  - changed-files:
+      - any-glob-to-any-file: [quiz.js, quiz.html, slider.js]
+design:
+  - changed-files:
+      - any-glob-to-any-file: [style.css, theme.js]
+tools:
+  - changed-files:
+      - any-glob-to-any-file: [tools/**, .github/**]
+docs:
+  - changed-files:
+      - any-glob-to-any-file: [README.md, CONTRIBUTING.md, changelog.html, Instruction.html]
