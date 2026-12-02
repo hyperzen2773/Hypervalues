@@ -1,0 +1,21 @@
+# A greeting for the first issue and the first pull request of a person
+name: welcome
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  welcome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/first-interaction@v1
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          issue-message: |
+            Thank you for your first issue! A maintainer will read it. If it is about a value or an ideology, the forms of this repository ask for what is needed to check it.
+          pr-message: |
+            Thank you for your first pull request! The checks run on it now; to run them yourself, see CONTRIBUTING.md. A maintainer will read it.

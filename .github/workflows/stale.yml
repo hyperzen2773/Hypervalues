@@ -1,0 +1,23 @@
+# Marks issues and pull requests that nobody has touched for a long time, and closes them if still nobody answers
+name: stale
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          days-before-stale: 60
+          days-before-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: pinned,help wanted,good first issue,pack-submission
+          exempt-pr-labels: pinned
+          stale-issue-message: This issue has had no activity for 60 days. It will be closed in 14 days unless someone answers.
+          stale-pr-message: This pull request has had no activity for 60 days. It will be closed in 14 days unless someone answers.

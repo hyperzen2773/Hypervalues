@@ -1,0 +1,28 @@
+# A tag such as v3.14.8 makes a release whose notes are the entry of that version in changelog.html
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the core extension (the data the checks use)
+        uses: actions/checkout@v4
+        with:
+          repository: hyperzen2773/hypervalues-core
+          path: core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run the checks
+        run: for f in tools/check_*.js; do node "$f" || exit 1; done
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/release_notes.js "${GITHUB_REF_NAME}" > "$RUNNER_TEMP/notes.md"
+          gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file "$RUNNER_TEMP/notes.md"

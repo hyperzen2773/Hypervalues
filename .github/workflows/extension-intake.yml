@@ -1,0 +1,74 @@
+# The link of an extension sent in an issue: download it, check it, and if it is valid list it in registry.json
+name: extension-intake
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+concurrency:
+  group: extension-intake
+jobs:
+  intake:
+    if: contains(github.event.issue.labels.*.name, 'extension-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download and check the extension
+        id: intake
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.txt"
+          set +e
+          node tools/extension_intake.js "$RUNNER_TEMP/body.txt" "$RUNNER_TEMP/result.json" --register > /dev/null
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          echo "ok=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).ok")" >> "$GITHUB_OUTPUT"
+          echo "listed=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).listed === true")" >> "$GITHUB_OUTPUT"
+          echo "id=$(node -p "(JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)")" >> "$GITHUB_OUTPUT"
+      - name: List it (a pull request that is merged at once)
+        id: merge
+        if: steps.intake.outputs.listed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXT_ID: ${{ steps.intake.outputs.id }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          branch="extension/${EXT_ID}-${ISSUE}"
+          git checkout -b "$branch"
+          git add registry.json
+          git commit -m "List the extension ${EXT_ID} (issue #${ISSUE})"
+          git push origin "$branch"
+          url=$(gh pr create --title "List the extension ${EXT_ID}" --body "Sent in #${ISSUE}. Checked by the bot: valid. Listed as not reviewed." --base main --head "$branch")
+          if gh pr merge "$url" --squash --delete-branch; then echo "merged=true" >> "$GITHUB_OUTPUT"; else echo "merged=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Answer and label
+        uses: actions/github-script@v7
+        env:
+          CODE: ${{ steps.intake.outputs.code }}
+          MERGED: ${{ steps.merge.outputs.merged }}
+          RESULT: ${{ runner.temp }}/result.json
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync(process.env.RESULT, 'utf8'));
+            const marker = '<!-- extension-intake-report -->';
+            let report = result.report;
+            if (result.listed) report += process.env.MERGED === 'true' ? '\n\nThe list is updated.' : '\n\nThe change to the list is open as a pull request; a maintainer will merge it.';
+            const body = `${marker}\n${report}`;
+            const { owner, repo } = context.repo;
+            const number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number });
+            const mine = comments.find(c => c.body && c.body.includes(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+            const wanted = result.ok ? 'valid-extension' : 'invalid-extension';
+            const other = result.ok ? 'invalid-extension' : 'valid-extension';
+            await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [wanted] });
+            try { await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: other }); } catch (e) { /* it was not there */ }
+            if (result.ok && (process.env.MERGED === 'true' || !result.listed)) await github.rest.issues.update({ owner, repo, issue_number: number, state: 'closed', state_reason: 'completed' });

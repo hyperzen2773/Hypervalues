@@ -1,0 +1,55 @@
+# A report on every pull request, in the summary of the run: the files changed, the checks, and where the quiz is weak
+# (it only reports; the check workflow is what fails). It works for pull requests from forks too.
+name: pr-report
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: pr-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Get the core extension (the data the checks use)
+        uses: actions/checkout@v4
+        with:
+          repository: hyperzen2773/hypervalues-core
+          path: core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Files changed
+        run: |
+          {
+            echo '## Files changed'
+            git diff --stat "origin/${{ github.base_ref }}...HEAD" | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Version and changelog
+        run: |
+          page=$(grep -o 'v[0-9]*\.[0-9]*\.[0-9]*' results.html | head -1)
+          top=$(grep -o '<h3>[0-9]*\.[0-9]*\.[0-9]*' changelog.html | head -1 | sed 's/<h3>//')
+          {
+            echo '## Version'
+            echo "The pages say \`$page\`, the top entry of the changelog is \`$top\`."
+            if [ "$page" != "v$top" ]; then echo; echo '**These differ.** If the change is for users, add an entry to changelog.html and update the version of the pages.'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Where the quiz is weak
+        run: |
+          {
+            echo '## Quiz blind spots (compared with tools/blindspots_baseline.json)'
+            echo '```'
+            node tools/report_blindspots.js | head -60
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Quality of the definitions
+        run: |
+          {
+            echo '## Definitions'
+            echo '```'
+            python3 tools/check_definitions.py | tail -12
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

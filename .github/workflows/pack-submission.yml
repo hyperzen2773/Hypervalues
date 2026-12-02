@@ -1,0 +1,52 @@
+# Checks a pack that someone pasted into an issue (the "Share a pack" form) and answers with the result
+name: pack-submission
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  issues: write
+jobs:
+  validate:
+    if: contains(github.event.issue.labels.*.name, 'pack-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the core extension (the data the checks use)
+        uses: actions/checkout@v4
+        with:
+          repository: hyperzen2773/hypervalues-core
+          path: core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate the pack
+        id: validate
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.txt"
+          set +e
+          node tools/validate_submission.js "$RUNNER_TEMP/body.txt" > "$RUNNER_TEMP/report.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Answer and label
+        uses: actions/github-script@v7
+        env:
+          CODE: ${{ steps.validate.outputs.code }}
+          REPORT: ${{ runner.temp }}/report.md
+        with:
+          script: |
+            const fs = require('fs');
+            const code = process.env.CODE;
+            const marker = '<!-- pack-submission-report -->';
+            const report = fs.readFileSync(process.env.REPORT, 'utf8').trim();
+            const body = `${marker}\n${report}\n\nThis check reads the pack the way the site does. A maintainer still reads it before it is added.`;
+            const { owner, repo } = context.repo;
+            const number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number });
+            const mine = comments.find(c => c.body && c.body.includes(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+            const wanted = code === '0' ? 'valid-pack' : 'invalid-pack';
+            const other = code === '0' ? 'invalid-pack' : 'valid-pack';
+            await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [wanted] });
+            try { await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: other }); } catch (e) { /* it was not there */ }

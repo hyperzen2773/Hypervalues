@@ -6,6 +6,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Get the core extension (the data the checks use)
+        uses: actions/checkout@v4
+        with:
+          repository: hyperzen2773/hypervalues-core
+          path: core
       - uses: actions/setup-node@v4
         with:
           node-version: 20
