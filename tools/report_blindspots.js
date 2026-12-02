@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 const ctx = { localStorage: { getItem() { return null; }, setItem() {} }, console, atob: t => Buffer.from(t, 'base64').toString('binary') };
-vm.createContext(ctx);
+vm.createContext(ctx); require('./bundle').prepare(ctx);
 ['data.js', 'scoring.js', 'hvx.js'].forEach(file => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8').replace(/^const /gm, 'var '), ctx, { filename: file }));
 const HV = ctx.HV, X = ctx.HVX;
 const labels = X.labels();

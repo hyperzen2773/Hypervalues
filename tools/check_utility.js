@@ -20,7 +20,7 @@ function hash(text) { let h = 7; for (const c of text) h = Math.imul(h, 31) + c.
 
 function build(label, stanceText, withText) {
     const ctx = { localStorage: { getItem() { return null; }, setItem() {} }, console, atob: t => Buffer.from(t, 'base64').toString('binary') };
-    vm.createContext(ctx);
+    vm.createContext(ctx); require('./bundle').prepare(ctx);
     vm.runInContext(dataSrc, ctx);
     Object.keys(overrides).forEach(k => { ctx.descriptions[k] = overrides[k]; });
     ctx.ideologyScores[label] = stanceText;
@@ -30,7 +30,7 @@ function build(label, stanceText, withText) {
 }
 
 const base = { localStorage: { getItem() { return null; }, setItem() {} }, console, atob: t => Buffer.from(t, 'base64').toString('binary') };
-vm.createContext(base);
+vm.createContext(base); require('./bundle').prepare(base);
 vm.runInContext(dataSrc, base);
 const onlyList = only ? only.split('|') : null;
 const labels = Object.keys(base.ideologyScores).filter(l => !onlyList || onlyList.includes(l));

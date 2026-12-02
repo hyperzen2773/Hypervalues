@@ -1,4 +1,4 @@
-// Checks the data and the ranking after a change to data.js, questions_tree.json or scoring.js:  node tools/check_scoring.js
+// Checks the data and the ranking after a change to the data of an extension or to scoring.js:  node tools/check_scoring.js
 // Exits with 1 if a check fails. Warnings are listed but do not fail.
 const fs = require('fs');
 const path = require('path');
@@ -6,7 +6,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 const ctx = { localStorage: { getItem() { return null; }, setItem() {} }, console, atob: text => Buffer.from(text, 'base64').toString('binary') };
-vm.createContext(ctx);
+vm.createContext(ctx); require('./bundle').prepare(ctx);
 const loadMs = {};
 ['data.js', 'scoring.js'].forEach(file => {
     // top-level const is not visible outside the script, so make it var
@@ -41,18 +41,10 @@ labels.forEach(label => {
 });
 check(badStances.length === 0, 'every stance is a known value with a score from -1 to +1, not 0' + (badStances.length ? ': ' + badStances.slice(0, 5).join(', ') : ''));
 
-// ideology_scores.json repeats the stances of data.js
-let jsonDiffers = [];
-try {
-    const copy = JSON.parse(fs.readFileSync(path.join(root, 'ideology_scores.json'), 'utf8'));
-    jsonDiffers = labels.filter(label => !copy[label] || copy[label].s !== ctx.ideologyScores[label]);
-} catch (error) { jsonDiffers = ['(ideology_scores.json cannot be read)']; }
-check(jsonDiffers.length === 0, 'ideology_scores.json has the same stances as data.js' + (jsonDiffers.length ? ': ' + jsonDiffers.slice(0, 5).join(', ') : ''));
-
 // 2. The quiz: every value it can end on must be held by at least one ideology
 const used = {};
 labels.forEach(label => Object.keys(stances[label]).forEach(value => { used[value] = true; }));
-const tree = JSON.parse(fs.readFileSync(path.join(root, 'questions_tree.json'), 'utf8'));
+const tree = require('./bundle').tree();
 const inQuiz = {};
 Object.keys(tree).forEach(cat => tree[cat].forEach(node => { if (!node.options) inQuiz[node.id] = true; }));
 const quizDead = Object.keys(inQuiz).filter(value => !used[value]);

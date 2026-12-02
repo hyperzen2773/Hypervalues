@@ -15,7 +15,7 @@ function load(custom, pack, keepOwnData) {
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }
     };
     if (keepOwnData) ctx.HV_NO_PACK = true;
-    vm.createContext(ctx);
+    vm.createContext(ctx); require('./bundle').prepare(ctx);
     ['data.js', 'pack.js', 'scoring.js'].forEach(file => {
         const code = fs.readFileSync(path.join(root, file), 'utf8').replace(/^const (HV|HVPack|resultsMapping|categories|categoryTitles|descriptions|ideologyScores|labelColors|ideologyGroups|labelMapping|iconSources) =/gm, 'var $1 =');
         vm.runInContext(code, ctx, { filename: file });
@@ -32,7 +32,7 @@ function loadWithStore(store) {
         atob: text => Buffer.from(text, 'base64').toString('binary'),
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }
     };
-    vm.createContext(ctx);
+    vm.createContext(ctx); require('./bundle').prepare(ctx);
     ['data.js', 'pack.js', 'scoring.js'].forEach(file => {
         const code = fs.readFileSync(path.join(root, file), 'utf8').replace(/^const (HV|HVPack|resultsMapping|categories|categoryTitles|descriptions|ideologyScores|labelColors|ideologyGroups|labelMapping|iconSources) =/gm, 'var $1 =');
         vm.runInContext(code, ctx, { filename: file });
@@ -72,7 +72,7 @@ check('added ideology is in the model, its group and has a color', run(c, "HV.ra
 }
 check('edited stances of an official ideology', /mutual_credit:-0\.5/.test(run(c, "ideologyScores['National Syndicalism']")) && run(c, "labelColors['National Syndicalism']") === '#aa3333');
 check('a value a pack added has a data-URI icon with no raw markup', (u => u.startsWith('data:image/svg+xml') && !u.includes('<'))(c.HVPack.iconUrl('economics', 'mutual_credit')) &&
-    c.HVPack.iconUrl('economics', 'laissez_faire') === 'icons/economics/laissez_faire.svg');
+    c.HVPack.iconUrl('economics', 'laissez_faire') === run(c, 'valueIcons.laissez_faire'));
 {
     c.HV.saveAnswers({ economics: [{ value: 'mutual_credit', agree: 1 }] });
     check('custom mode keeps its own answer keys', 'quizAnswersCustom' in c.store && !('quizAnswers' in c.store));
@@ -180,7 +180,7 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
     // move
     const moved = load(true, { ...base, values: { edit: { laissez_faire: { category: 'technology' } } } });
     check('move: the value is in the other category, its icon file is where it was', run(moved, "HV.categoryOf.laissez_faire") === 'technology' && run(moved, "!('laissez_faire' in resultsMapping.economics) && 'laissez_faire' in resultsMapping.technology") &&
-        moved.HVPack.iconUrl('technology', 'laissez_faire') === 'icons/economics/laissez_faire.svg');
+        moved.HVPack.iconUrl('technology', 'laissez_faire') === run(moved, 'valueIcons.laissez_faire'));
     moved.HV.saveAnswers({ economics: [{ value: 'laissez_faire', agree: 0.5 }, { value: 'state_socialism', agree: 1 }] });
     const homed = moved.HV.loadAnswers();
     check('move: the answer goes with its value', homed.technology && homed.technology[0].value === 'laissez_faire' && homed.economics.length === 1);
@@ -241,14 +241,12 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
     check('icon cleaned in a pack: a script is gone', (r => r.pack && !/script|onload/.test(r.pack.values.add.economics.pic.icon))(load(true, null).HVPack.validate({ ...base, values: { add: { economics: { pic: { name: 'Pic', icon: '<svg viewBox="0 0 1 1" onload="x()"><script>x()</script><g/></svg>' } } } } })));
     // every icon of the site passes through unchanged in what it draws
     {
-        const dir = path.join(root, 'icons');
-        const files = [];
-        (function walk(d) { fs.readdirSync(d).forEach(f => { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svg')) files.push(p); }); })(dir);
+        const files = require('./bundle').record.entries.filter(e => e.kind === 'icon').map(e => e.data.svg);
         const count = (t, tag) => (t.match(new RegExp('<' + tag + '[\\s/>]', 'g')) || []).length;
         const tags = ['path', 'circle', 'g', 'rect', 'polygon', 'linearGradient', 'clipPath', 'filter', 'feColorMatrix', 'stop', 'defs'];
         let rejected = 0, lost = 0;
         files.forEach(f => {
-            const text = fs.readFileSync(f, 'utf8');
+            const text = f;
             const r = clean(text);
             if (!r.svg) { rejected++; return; }
             if (tags.some(tag => count(text, tag) !== count(r.svg, tag))) lost++;
@@ -267,7 +265,7 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
     check('with no category the model still ranks all 266 ideologies and answers load empty', all.HV.rankIdeologies({}).length === 266 && JSON.stringify(all.HV.loadAnswers()) === '{}' &&
         all.HV.rankIdeologies({}).every(r => Number.isFinite(r.probability)));
     // the tree of a pack with no category is empty, and a category added afterwards works
-    const emptyTree = JSON.parse(fs.readFileSync(path.join(root, 'questions_tree.json'), 'utf8'));
+    const emptyTree = require('./bundle').tree();
     all.HVPack.applyTree(emptyTree);
     check('with no category the question tree is empty', Object.keys(emptyTree).length === 0);
     const again = load(true, { ...base, categories: { remove: run(plain, "categories.slice()"), add: { fresh: 'Fresh' } }, values: { add: { fresh: { one: { name: 'One' } } } },
@@ -280,7 +278,7 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
 // 6d. The question tree
 {
     const base = { format: 'hypervalues-pack', version: 1 };
-    const tree0 = () => JSON.parse(fs.readFileSync(path.join(root, 'questions_tree.json'), 'utf8'));
+    const tree0 = () => require('./bundle').tree();
     const plain = load(false, null);
     // no pack: the tree is not touched
     const untouched = tree0();
@@ -435,7 +433,7 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
     check('removal: the category and its value are gone, the rest of the data is not changed', run(noSpace, "!categories.includes('space') && !('rockets' in HV.categoryOf) && !/rockets/.test(ideologyScores['Mutualist'])") && noSpace.HV.rankIdeologies({}).length === 267);
 
     // questions: a question the pack adds is removed (kept in the pack), an official one too
-    const t = JSON.parse(fs.readFileSync(path.join(root, 'questions_tree.json'), 'utf8'));
+    const t = require('./bundle').tree();
     const withQ = load(true, full), tQ = JSON.parse(JSON.stringify(t));
     withQ.HVPack.applyTree(tQ);
     check('removal: the question the pack adds is in the tree', tQ.economics.some(n => n.id === 'e_credit'));

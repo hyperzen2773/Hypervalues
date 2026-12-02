@@ -13,7 +13,7 @@ const ctx = {
     atob: text => Buffer.from(text, 'base64').toString('binary'),
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }
 };
-vm.createContext(ctx);
+vm.createContext(ctx); require('./bundle').prepare(ctx);
 ['data.js', 'pack.js', 'link_primer.js', 'link_codec.js'].forEach(file => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8').replace(/^const /gm, 'var '), ctx, { filename: file }));
 const HVPack = ctx.HVPack, HVLink = ctx.HVLink;
 let failures = 0;

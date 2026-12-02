@@ -17,6 +17,9 @@ let bad = [];
 scripts.forEach(f => { try { new vm.Script(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }); } catch (e) { bad.push(f + ': ' + e.message); } });
 check(!bad.length, `all ${scripts.length} scripts are valid` + (bad.length ? ' (' + bad.join('; ') + ')' : ''));
 
+// the scripts a page loads with HVData.boot([ ... ]) after the data is ready
+const bootList = text => { const m = text.match(/HVData\.boot\(\[([^\]]*)\]/); return m ? (m[1].match(/'[^']+'/g) || []).map(x => x.slice(1, -1)) : []; };
+
 let missing = [];
 let refs = 0;
 pages.forEach(page => {
@@ -26,14 +29,19 @@ pages.forEach(page => {
         refs++;
         if (!fs.existsSync(path.join(root, file))) missing.push(page + ' -> ' + file);
     });
+    bootList(text).forEach(file => {
+        refs++;
+        if (!fs.existsSync(path.join(root, file))) missing.push(page + ' -> ' + file);
+    });
 });
 check(!missing.length, `${refs} files loaded by the pages exist` + (missing.length ? ' (missing: ' + missing.join(', ') + ')' : ''));
 
 // order of scripts: a script that needs another must come after it
-const needs = { 'scoring.js': ['data.js'], 'hvx.js': ['pack.js'], 'explore.js': ['hvx.js', 'custom_ui.js', 'slider.js'], 'editor.js': ['custom_ui.js', 'hvx.js'], 'custom_bar.js': ['custom_ui.js'], 'slider.js': [] };
+const needs = { 'extensions.js': ['data.js', 'hvext.js'], 'scoring.js': ['data.js'], 'hvx.js': ['pack.js'], 'explore.js': ['hvx.js', 'custom_ui.js', 'slider.js'], 'editor.js': ['custom_ui.js', 'hvx.js'], 'custom_bar.js': ['custom_ui.js'], 'slider.js': [] };
 let order = [];
 pages.forEach(page => {
-    const loaded = (fs.readFileSync(path.join(root, page), 'utf8').match(/<script src="([^"]+)"/g) || []).map(s => s.slice(13, -1));
+    const pageText = fs.readFileSync(path.join(root, page), 'utf8');
+    const loaded = (pageText.match(/<script src="([^"]+)"/g) || []).map(s => s.slice(13, -1)).concat(bootList(pageText));
     loaded.forEach((file, i) => (needs[file] || []).forEach(need => { if (loaded.indexOf(need) < 0 || loaded.indexOf(need) > i) order.push(`${page}: ${file} needs ${need} first`); }));
 });
 check(!order.length, 'scripts are loaded after the ones they need' + (order.length ? ' (' + order.join('; ') + ')' : ''));

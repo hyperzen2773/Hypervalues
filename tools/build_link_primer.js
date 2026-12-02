@@ -9,7 +9,7 @@ const vm = require('vm');
 
 const root = path.join(__dirname, '..');
 const ctx = {};
-vm.createContext(ctx);
+vm.createContext(ctx); require('./bundle').prepare(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'data.js'), 'utf8').replace(/^const /gm, 'var '), ctx, { filename: 'data.js' });
 
 const parts = [];
@@ -58,8 +58,8 @@ add('definitions', texts.join('\n'));
 
 // 4. what an icon looks like
 ['economics/laissez_faire', 'authority/anarchism'].forEach(f => {
-    const file = path.join(root, 'icons', f + '.svg');
-    if (fs.existsSync(file)) add('icon', fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ').slice(0, 2600));
+    const picture = require('./bundle').record.entries.find(e => e.kind === 'icon' && e.data.value === f.split('/')[1]);
+    if (picture) add('icon', picture.data.svg.replace(/\s+/g, ' ').slice(0, 2600));
 });
 
 const primer = parts.join('\n');

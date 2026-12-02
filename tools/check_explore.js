@@ -7,7 +7,7 @@ const vm = require('vm');
 const root = path.join(__dirname, '..');
 const store = {};
 const ctx = { localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } }, console, atob: t => Buffer.from(t, 'base64').toString('binary'), Date, Math };
-vm.createContext(ctx);
+vm.createContext(ctx); require('./bundle').prepare(ctx);
 ['data.js', 'scoring.js', 'hvx.js'].forEach(file => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8').replace(/^const /gm, 'var '), ctx, { filename: file }));
 const HV = ctx.HV, X = ctx.HVX;
 let failures = 0;
@@ -64,7 +64,7 @@ check(sp.comps.length === 3 && labels.every(l => sp.pos[l].every(Number.isFinite
 const place = X.placeOf(sample);
 check(place && place.every(Number.isFinite), 'you have a place');
 const radar = X.radar(sample, [labels[5]]);
-check(radar.cats.length > 2 && radar.you.length === radar.cats.length, 'the radar has an axis for each category you answered');
+check(radar.cats.length > 2 && radar.others[0].values.length === radar.cats.length && radar.others[0].values.every(v => v >= -1 && v <= 1), 'the radar has an axis for each category you answered');
 
 // tensions and lenses
 const tension = X.tensions(sample);
