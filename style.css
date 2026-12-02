@@ -1039,6 +1039,7 @@ a:hover {
 }
 .hv-dashed { border: 2px dashed rgba(127, 127, 127, 0.55) !important; background-color: transparent !important; color: var(--text-dim) !important; box-shadow: none !important; }
 .hv-add-bubble::before, .hv-plus::before { content: "+"; font-size: 1.5rem; line-height: 1; }
+.hv-add-bubble::before, .hv-plus::before { margin-right: 6px; }
 .hv-removed { opacity: 0.4; }
 .hv-sel .result-icon { outline: 3px solid var(--text-primary); outline-offset: 5px; }
 .hv-sel .result-text { color: var(--text-primary); }
@@ -1171,7 +1172,7 @@ body.hv-scrolled .hv-bar.hv-stick { padding-right: 84px; }
 .category-section { scroll-margin-top: 96px; }
 
 /* ---------- a page that opens over the page: the download sizes, one row each ---------- */
-.hv-page { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; background-color: var(--bg-color); }
+.hv-page { position: fixed; inset: 0; z-index: 200; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; background-color: var(--bg-color); }
 .hv-page-close, button.hv-page-close { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: 10px; width: 44px; height: 44px; }
 .hv-page-close svg { width: 30px; height: 30px; }
 .hv-page-rows { display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: auto; padding: 72px 20px 20px; box-sizing: border-box; }
@@ -1179,3 +1180,6 @@ body.hv-scrolled .hv-bar.hv-stick { padding-right: 84px; }
 .hv-page-row:hover, button.hv-page-row:hover { background-color: var(--card-bg); transform: none; box-shadow: none; }
 .hv-page-row strong { font-size: 2rem; }
 .hv-page-row span { color: var(--text-dim); font-size: 0.85rem; text-align: right; }
+
+.hv-count { flex: 0 0 auto; margin: 0 8px; color: var(--text-dim); font-size: 0.95rem; font-weight: 600; }
+.category-section.hv-collapsed .hv-empty-note { display: none; }

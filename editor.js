@@ -12,7 +12,7 @@
 
 
     let draft = HVPack.storedPack() || HVPack.emptyPack('My pack');
-    let baseTree = null;          // questions_tree.json as the site has it (read once)
+    let baseTree = null;          // the questions of the chosen extensions as the site has them (read once)
     let baseTreeFailed = false;
 
     const tabsHolder = document.getElementById('editor-tabs');
@@ -42,13 +42,22 @@
             if (!Object.keys(item).length) delete pack.ideologies.edit[label];
         });
     }
+    // The states before each change (for Undo) and the ones that were undone (for Redo)
+    let undoStack = [], redoStack = [];
+    function remember(text) {
+        undoStack.push(text);
+        let size = undoStack.reduce((sum, t) => sum + t.length, 0);
+        while (undoStack.length > 1 && (undoStack.length > 40 || size > 6000000)) size -= undoStack.shift().length;
+    }
     function change(mutate, rerender) {
         const copy = clone(draft);
         mutate(copy);
         prune(copy);
         const result = HVPack.validate(copy);
         if (result.errors.length) { say(result.errors[0], true); return false; }
+        const before = JSON.stringify(draft);
         if (!HVPack.savePack(result.pack)) { say('The pack could not be saved in this browser.', true); return false; }
+        if (JSON.stringify(result.pack) !== before) { remember(before); redoStack = []; }
         draft = result.pack;
         if (rerender !== false) render();
         return true;
@@ -279,6 +288,9 @@
             storeQuestion(pack, cat, q);
         }, rerender);
     }
+    const norm = text => String(text || '').trim().toLowerCase();
+    const valueNameTaken = (text, exceptId) => allValues().some(v => v.id !== exceptId && !v.removed && norm(v.name) === norm(text));
+    const categoryNameTaken = (text, exceptCat) => effCategories().some(c => c !== exceptCat && norm(catTitle(c)) === norm(text));
     const shorten = (text, n) => (text.length > n ? text.slice(0, n - 1) + '\u2026' : text);
 
     // ---------------------------------------------------------------------------------------------
@@ -291,6 +303,7 @@
     let view = { tab: TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'values', open: null };
     let depth = 0;
     let search = '';
+    let questionSearch = '';
     let qCat = null, qNode = null, qStack = [], qFocus = null;
     let modal = null, sheet = null, pending = null, pendingTimer = 0;
 
@@ -322,6 +335,38 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeModal(); closeSheet(); } });
     history.replaceState({ view, depth, y: 0 }, '', '#' + view.tab);
+
+    function restoreState(text) {
+        let pack = null;
+        try { pack = JSON.parse(text); } catch (e) { return false; }
+        const result = HVPack.validate(pack);
+        if (result.errors.length || !HVPack.savePack(result.pack)) { say('That change could not be restored.', true); return false; }
+        draft = result.pack;
+        return true;
+    }
+    function undo() {
+        flush();
+        if (!undoStack.length) return;
+        const now = JSON.stringify(draft);
+        const text = undoStack.pop();
+        if (restoreState(text)) { redoStack.push(now); render(); } else undoStack.push(text);
+    }
+    function redo() {
+        flush();
+        if (!redoStack.length) return;
+        const now = JSON.stringify(draft);
+        const text = redoStack.pop();
+        if (restoreState(text)) { undoStack.push(now); render(); } else redoStack.push(text);
+    }
+    document.addEventListener('keydown', event => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+        const key = event.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') return;
+        const active = document.activeElement;
+        if (active && /^(TEXTAREA|INPUT)$/.test(active.tagName)) return;
+        event.preventDefault();
+        if (key === 'y' || event.shiftKey) redo(); else undo();
+    });
 
     // saves what is waiting (a slider that was moved, a text that is still being edited)
     function flush() {
@@ -381,7 +426,7 @@
     }
     function iconSrc(v) {
         if (v.icon) return HVPack.svgUri(v.icon);
-        if (!v.custom) return 'icons/' + v.baseCat + '/' + v.id + '.svg';
+        if (!v.custom && typeof valueIcons !== 'undefined' && Object.prototype.hasOwnProperty.call(valueIcons, v.id)) return valueIcons[v.id];
         return letterIcon(v.name || '?');
     }
     function tile(src, name, onClick, extra) {
@@ -407,11 +452,14 @@
         node.title = label;
         node.setAttribute('aria-label', label);
         node.onclick = event => { event.preventDefault(); onClick(); };
+        node.style.textDecoration = 'none';
+        node.style.color = 'inherit';
         node.appendChild(el('div', 'result-icon result-none add-icon'));
+        node.appendChild(el('p', 'result-text', label));
         return node;
     }
 
-    function closeModal() { if (modal) { modal.remove(); modal = null; } }
+    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); } }
     function openModal(build) {
         closeModal();
         const wrap = el('div', 'hv-modal');
@@ -421,6 +469,7 @@
         build(box);
         wrap.appendChild(box);
         document.body.appendChild(wrap);
+        HVUI.lockScroll(true);
         modal = wrap;
         fitNames(box);
     }
@@ -434,40 +483,82 @@
     // ---------------------------------------------------------------------------------------------
     // Values: every category as on the results page, each value a tile, and a tile with a plus to add one
     // ---------------------------------------------------------------------------------------------
+    let valueSearch = '';
+    let folded = {};
+    try { folded = JSON.parse(localStorage.getItem('hvEditorFolded') || '{}') || {}; } catch (e) { folded = {}; }
+    const saveFolded = () => { try { localStorage.setItem('hvEditorFolded', JSON.stringify(folded)); } catch (e) { /* no storage */ } };
     function renderValues() {
+        const find = el('input', 'hv-input hv-search');
+        find.type = 'text';
+        find.placeholder = 'Search';
+        find.value = valueSearch;
+        find.setAttribute('aria-label', 'Search values');
+        body.appendChild(find);
         const list = el('div', 'category-list');
         list.id = 'values-container';
-        effCategories().forEach(cat => {
-            const section = el('div', 'category-section');
-            const title = el('h2', 'category-title');
-            title.appendChild(editText(catTitle(cat), 'Title of the category', true, (text, node) => {
-                if (!text) { node.value = catTitle(cat); grow(node); return; }
-                change(pack => {
-                    if (own(pack.categories.add, cat)) pack.categories.add[cat] = text;
-                    else if (text === categoryTitles[cat]) delete pack.categories.rename[cat];
-                    else pack.categories.rename[cat] = text;
-                }, false);
-            }));
-            title.appendChild(HVUI.round('x', 'Remove category', () => removeCategory(cat), true));
-            section.appendChild(title);
-            const flex = el('div', 'values-flex-container');
-            effValues(cat).forEach(v => {
-                const node = tile(iconSrc(v), v.name, () => openPage({ type: 'value', id: v.id }), v.removed ? 'hv-removed' : '');
-                flex.appendChild(node);
-            });
-            flex.appendChild(addTile('Add value', () => openPage({ type: 'newvalue', cat })));
-            section.appendChild(flex);
-            list.appendChild(section);
-        });
         body.appendChild(list);
+        const draw = () => {
+            list.textContent = '';
+            const query = valueSearch.trim().toLowerCase();
+            effCategories().forEach(cat => {
+                const all = effValues(cat);
+                const values = query ? all.filter(v => v.name.toLowerCase().includes(query)) : all;
+                if (query && !values.length) return;
+                const live = all.filter(v => !v.removed).length;
+                const section = el('div', 'category-section');
+                const title = el('h2', 'category-title');
+                const fold = el('button', 'hv-fold');
+                fold.type = 'button';
+                fold.innerHTML = HVUI.svg('down');
+                fold.setAttribute('aria-label', 'Fold ' + catTitle(cat));
+                const startsFolded = !query && !!folded[cat];
+                section.classList.toggle('hv-collapsed', startsFolded);
+                fold.setAttribute('aria-expanded', String(!startsFolded));
+                fold.onclick = () => {
+                    const now = section.classList.toggle('hv-collapsed');
+                    folded[cat] = now;
+                    saveFolded();
+                    fold.setAttribute('aria-expanded', String(!now));
+                };
+                if (!query) title.appendChild(fold);
+                title.appendChild(editText(catTitle(cat), 'Title of the category', true, (text, node) => {
+                    if (!text) { node.value = catTitle(cat); grow(node); return; }
+                    if (categoryNameTaken(text, cat)) { say('A category with this name already exists.', true); node.value = catTitle(cat); grow(node); return; }
+                    change(pack => {
+                        if (own(pack.categories.add, cat)) pack.categories.add[cat] = text;
+                        else if (text === categoryTitles[cat]) delete pack.categories.rename[cat];
+                        else pack.categories.rename[cat] = text;
+                    }, false);
+                }));
+                const count = el('span', 'hv-count', String(live));
+                count.title = live + (live === 1 ? ' value' : ' values');
+                title.appendChild(count);
+                const remove = HVUI.round('x', 'Remove category', () => removeCategory(cat), true);
+                remove.style.marginLeft = '0';
+                title.appendChild(remove);
+                section.appendChild(title);
+                if (!query && !live) section.appendChild(el('p', 'hv-caption hv-empty-note', 'No values in this category yet.'));
+                const flex = el('div', 'values-flex-container');
+                values.forEach(v => flex.appendChild(tile(iconSrc(v), v.name, () => openPage({ type: 'value', id: v.id }), v.removed ? 'hv-removed' : '')));
+                if (!query) flex.appendChild(addTile('Add new value', () => openPage({ type: 'newvalue', cat })));
+                section.appendChild(flex);
+                list.appendChild(section);
+            });
+            if (query && !list.childNodes.length) list.appendChild(el('p', 'hv-caption', 'No value has this name.'));
+            fitNames(list);
+        };
+        find.oninput = () => { valueSearch = find.value; draw(); };
+        draw();
 
         const add = el('input', 'hv-input hv-dashed hv-search');
         add.type = 'text';
-        add.placeholder = '+';
-        add.setAttribute('aria-label', 'New category');
+        add.placeholder = '+  Add new category';
+        add.setAttribute('aria-label', 'Add new category');
         add.onchange = () => {
             const text = add.value.trim();
-            if (text) change(pack => { pack.categories.add[newCategoryId(text)] = text; });
+            if (!text) return;
+            if (categoryNameTaken(text, null)) { say('A category with this name already exists.', true); add.value = ''; return; }
+            change(pack => { pack.categories.add[newCategoryId(text)] = text; });
         };
         body.appendChild(add);
         const gone = allCategories().filter(isCatRemoved);
@@ -582,6 +673,7 @@
             if (isNew) {
                 state.name = text;
                 if (!text) return;
+                if (valueNameTaken(text, null)) { say('A value with this name already exists.', true); return; }
                 let newId = null;
                 const ok = change(pack => {
                     newId = newValueId(text);
@@ -590,7 +682,7 @@
                     (pack.values.add[state.cat] || (pack.values.add[state.cat] = {}))[newId] = entry;
                 }, false);
                 if (ok) show({ tab: 'values', open: { type: 'value', id: newId } }, false);
-            } else if (!text) { node.value = now().name; grow(node); } else if (save({ name: text })) refreshIcon();
+            } else if (!text) { node.value = now().name; grow(node); } else if (valueNameTaken(text, open.id)) { say('A value with this name already exists.', true); node.value = now().name; grow(node); } else if (save({ name: text })) refreshIcon();
         });
         heading.appendChild(name);
         body.appendChild(heading);
@@ -620,6 +712,26 @@
             list.push(v.removed
                 ? textButton('Restore', () => { change(pack => { pack.values.remove = pack.values.remove.filter(id => id !== v.id); }, false); render(); })
                 : textButton('Remove', () => { if (change(pack => { if (!pack.values.remove.includes(v.id)) pack.values.remove.push(v.id); }, false)) goBack(); }));
+        }
+        if (!isNew && !find().removed) {
+            list.splice(list.length - 0, 0, textButton('Duplicate', async () => {
+                const v = find();
+                if (!v) return;
+                let text = v.name + ' copy', n = 2;
+                while (valueNameTaken(text, null)) text = v.name + ' copy ' + (n++);
+                let icon = v.icon;
+                if (!icon && !v.custom) {
+                    try { const result = HVPack.cleanSvg(await (await fetch(iconSrc(v))).text()); if (result.svg) icon = result.svg; } catch (e) { /* the picture stays the letter */ }
+                }
+                let newId = null;
+                const ok = change(pack => {
+                    newId = newValueId(text);
+                    const entry = { name: text, definition: v.definition };
+                    if (icon) entry.icon = icon;
+                    (pack.values.add[v.cat] || (pack.values.add[v.cat] = {}))[newId] = entry;
+                }, false);
+                if (ok) show({ tab: 'values', open: { type: 'value', id: newId } }, false);
+            }));
         }
         list.push(backButton());
         body.appendChild(actions(list));
@@ -677,8 +789,8 @@
                     flex.appendChild(node);
                 });
                 if (!query) {
-                    const plus = bubble('', 'transparent', () => openPage({ type: 'newideology', group: name }), 'hv-dashed hv-add-bubble');
-                    plus.setAttribute('aria-label', 'Add ideology');
+                    const plus = bubble('Add new ideology', 'transparent', () => openPage({ type: 'newideology', group: name }), 'hv-dashed hv-add-bubble');
+                    plus.setAttribute('aria-label', 'Add new ideology');
                     flex.appendChild(plus);
                 }
                 section.appendChild(flex);
@@ -687,8 +799,8 @@
             if (!query && !groups.Custom) {
                 const section = el('div', 'category-section');
                 const flex = el('div', 'values-flex-container');
-                const plus = bubble('', 'transparent', () => openPage({ type: 'newideology', group: 'Custom' }), 'hv-dashed hv-add-bubble');
-                plus.setAttribute('aria-label', 'Add ideology');
+                const plus = bubble('Add new ideology', 'transparent', () => openPage({ type: 'newideology', group: 'Custom' }), 'hv-dashed hv-add-bubble');
+                plus.setAttribute('aria-label', 'Add new ideology');
                 flex.appendChild(plus);
                 section.appendChild(flex);
                 holder.appendChild(section);
@@ -829,6 +941,16 @@
         }
 
         const buttons = [];
+        if (!isNew && !removed) {
+            buttons.push(textButton('Duplicate', () => {
+                let text = shownName(label) + ' copy', n = 2;
+                while (effLabels().some(k => shownName(k) === text)) text = shownName(label) + ' copy ' + (n++);
+                const stances = {};
+                effStances(label).forEach((value, id) => { stances[id] = value; });
+                const entry = { group: effGroup(label), color: effColor(label).slice(0, 7), definition: effDefinition(label), stances };
+                if (change(pack => { pack.ideologies.add[text] = entry; }, false)) show({ tab: 'ideologies', open: { type: 'ideology', label: text } }, false);
+            }));
+        }
         if (!isNew) {
             buttons.push(removed
                 ? textButton('Restore', () => { change(pack => { pack.ideologies.remove = pack.ideologies.remove.filter(x => x !== label); }, false); render(); })
@@ -855,8 +977,9 @@
             const list = el('div', 'hv-modal-list');
             const add = el('button', 'hv-dashed hv-plus');
             add.type = 'button';
-            add.setAttribute('aria-label', 'New question');
-            add.title = 'New question';
+            add.setAttribute('aria-label', 'Add new question');
+            add.title = 'Add new question';
+            add.textContent = 'Add new question';
             add.onclick = () => choose('__new__');
             list.appendChild(add);
             effQuestions(cat).filter(q => q.id !== selfId).forEach(q => {
@@ -914,6 +1037,29 @@
         if (!cats.length) return;
         if (!cats.includes(qCat)) { qCat = cats[0]; qNode = null; qStack = []; }
         const cat = qCat;
+        const findQ = el('input', 'hv-input hv-search');
+        findQ.type = 'text';
+        findQ.placeholder = 'Search';
+        findQ.value = questionSearch;
+        findQ.setAttribute('aria-label', 'Search questions');
+        const foundQ = el('div', 'hv-modal-list');
+        const drawFound = () => {
+            foundQ.textContent = '';
+            const query = questionSearch.trim().toLowerCase();
+            foundQ.style.display = query ? '' : 'none';
+            if (!query) return;
+            let shown = 0;
+            cats.forEach(c => effQuestions(c).forEach(item => {
+                if (shown >= 30 || !item.text.toLowerCase().includes(query)) return;
+                shown++;
+                foundQ.appendChild(textButton(catTitle(c) + ': ' + shorten(item.text, 80), () => { qCat = c; qNode = item.id; qStack = []; questionSearch = ''; render(); }));
+            }));
+            if (!shown) foundQ.appendChild(el('p', 'hv-caption', 'No question has these words.'));
+        };
+        findQ.oninput = () => { questionSearch = findQ.value; drawFound(); };
+        body.appendChild(findQ);
+        body.appendChild(foundQ);
+        drawFound();
         body.appendChild(pills(cats.map(c => ({ id: c, text: catTitle(c) })), cat, id => { qCat = id; qNode = null; qStack = []; render(); }));
 
         const questions = effQuestions(cat);
@@ -993,8 +1139,9 @@
             });
             const plus = el('button', 'hv-dashed hv-plus');
             plus.type = 'button';
-            plus.setAttribute('aria-label', 'Add answer');
-            plus.title = 'Add answer';
+            plus.setAttribute('aria-label', 'Add new answer');
+            plus.title = 'Add new answer';
+            plus.textContent = 'Add new answer';
             plus.onclick = () => {
                 const target = firstLiveValue(cat);
                 if (!target) { say('There is no value to lead to.', true); return; }
@@ -1078,6 +1225,12 @@
             const node = HVUI.barItem(TAB_ICONS[key], text, () => switchTab(key), { on: view.tab === key });
             node.setAttribute('role', 'tab');
             node.setAttribute('aria-selected', view.tab === key ? 'true' : 'false');
+            tabsHolder.appendChild(node);
+        });
+        [['undo', 'Undo', undo, undoStack.length], ['redo', 'Redo', redo, redoStack.length]].forEach(([icon, text, run, count]) => {
+            const node = HVUI.barItem(icon, text, run, {});
+            node.disabled = !count;
+            node.style.opacity = count ? '' : '0.4';
             tabsHolder.appendChild(node);
         });
     }

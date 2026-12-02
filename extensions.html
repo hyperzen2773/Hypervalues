@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HyperValues</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <script src="theme.js"></script>
+    <script src="linebreak.js"></script>
+</head>
+<body>
+    <button class="theme-toggle-corner" onclick="toggleTheme()" aria-label="Toggle light/dark mode">
+        <svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true">
+            <path d="M0,0 L250,250 L250,0 Z"></path>
+            <g class="icon-sun" transform="translate(142, 52) scale(2.2)">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </g>
+            <g class="icon-moon" transform="translate(142, 52) scale(2.2)">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </g>
+        </svg>
+    </button>
+
+    <div class="main-container">
+        <div class="title-container">
+            <h1>Extensions</h1>
+            <span class="version-text">v3.15.0</span>
+        </div>
+        <p class="hv-caption" id="intro">HyperValues has no data of its own. Its values, ideologies and questions come from extensions: each one is a link to a data file. Choose the ones you want; you can use several together.</p>
+        <p class="hv-caption" id="status" role="status"></p>
+        <div id="progress" style="display:none"><progress id="progress-bar" style="width:100%" value="0" max="1"></progress></div>
+        <div id="pending"></div>
+
+        <h2 class="category-title">Chosen</h2>
+        <p class="hv-caption" id="order-note" style="display:none">The order matters when two extensions disagree: the first one wins until you decide.</p>
+        <div id="chosen"></div>
+
+        <h2 class="category-title" id="conflicts-title" style="display:none">Conflicts</h2>
+        <p class="hv-caption" id="conflicts-note" style="display:none">Two extensions give the same value id or the same ideology name. Choose which one to use, or keep both.</p>
+        <div id="conflicts"></div>
+
+        <h2 class="category-title">Add a link</h2>
+        <p class="hv-caption">The link of an extension is the address of its file of links. Your browser downloads that one file, and the site that holds it can see your address (IP). Only add links you trust.</p>
+        <input id="link" class="hv-input" type="url" placeholder="https://" aria-label="Link of an extension">
+        <div id="buttons">
+            <button id="add-link">Add</button>
+        </div>
+
+        <h2 class="category-title">Listed</h2>
+        <p class="hv-caption">Extensions that people have sent in. “Not reviewed” means nobody of the project has read it yet.</p>
+        <div id="listed"></div>
+
+        <div id="buttons">
+            <button id="continue" style="display:none">Continue</button>
+            <button onclick="location.href='index.html'">Menu</button>
+        </div>
+    </div>
+
+    <script>var HV_NO_PACK = true;</script>
+    <script src="data.js"></script>
+    <script src="link_primer.js"></script>
+    <script src="pack.js"></script>
+    <script src="link_codec.js"></script>
+    <script src="link_items.js"></script>
+    <script src="hvext.js"></script>
+    <script src="extensions.js"></script>
+</body>
+</html>

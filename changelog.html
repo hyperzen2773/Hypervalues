@@ -13,6 +13,36 @@
         <h1>Changelog</h1>
 
         <div class="description-box">
+            <h3>3.15.0 - 02.12.2026</h3>
+            <ul>
+                <li>Extensions: the site no longer holds any data. Values, ideologies, categories, pictures and questions come from extensions, that you choose on the new Extensions page. An extension is a text file with one link on each line; each link holds one thing inside itself (a value, an ideology, a picture ...), the way a shared pack does. You can use several together; the project\u2019s own data (hypervalues-core) is one of them and is not chosen for you.</li>
+                <li>The new Link page shows what a link holds, makes a link from the JSON of a thing, and adds a link to My links (an extension that lives only in your browser). Every value and ideology has a Copy link button that gives its own link.</li>
+                <li>Everything an extension gives is kept in the browser\u2019s IndexedDB, which has far more room than before. If two extensions give the same value id or ideology name, you decide which to use, or keep both.</li>
+                <li>Anyone can send the link of an extension, or a single link, with an issue form; a bot checks it and lists it as not reviewed. Details are in EXTENSIONS.md.</li>
+                <li>Custom Pages work on top of the chosen extensions.</li>
+            </ul>
+        </div>
+
+        <div class="description-box">
+            <h3>3.14.8 - 30.11.2026</h3>
+            <ul>
+                <li>Editor: Undo and Redo for the last changes (also Ctrl/Cmd+Z and Ctrl/Cmd+Y), a search in the Values and Questions tabs, categories that fold, the number of values next to each category, a note for an empty category, and a Duplicate button on the page of a value and of an ideology.</li>
+                <li>A value or a category cannot get a name that another one already has.</li>
+                <li>The buttons for a new question and a new answer say what they add. The list of values to pick from has a search and says how many are added.</li>
+                <li>Explore: Escape closes its windows, and the lens of Custom Pages is kept apart from the lens of the normal pages.</li>
+            </ul>
+        </div>
+
+        <div class="description-box">
+            <h3>3.14.7 - 29.11.2026</h3>
+            <ul>
+                <li>Custom Pages: the list of values to pick from looks like All Values, and in the editor the button for a new value shows the words "Add new value" like the results page. The buttons for a new category and a new ideology say what they add.</li>
+                <li>The page behind Download, the pictures of a result and the windows of the editor and Explore no longer scrolls while they are open.</li>
+                <li>Explore: the radar shows how well your three closest ideologies fit your values in each category (a hollow dot where you added none of their values); the plane and the cube name the values at the ends of each direction; the lens names its axis ends and says how many of its values your ring rests on. Each has a fuller note.</li>
+            </ul>
+        </div>
+
+        <div class="description-box">
             <h3>3.14.6 - 28.11.2026</h3>
             <ul>
                 <li>The buttons of the results page are one strip of icons at the top, with the name of each under it and no frames: Menu, Download, Discord, Clear and Explore, and in Custom Pages also Edit, Import, Export and Link. It stays on one line however many there are: move it sideways to reach the rest. It stays at the top of the screen when you scroll.</li>

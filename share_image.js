@@ -105,7 +105,10 @@ const HVImage = (function () {
             const img = new Image();
             img.onload = () => resolve(img);
             img.onerror = () => resolve(null);
-            img.src = (typeof HVPack !== 'undefined') ? HVPack.iconUrl(category, value) : `icons/${category}/${value}.svg`;
+            const src = (typeof HVPack !== 'undefined') ? HVPack.iconUrl(category, value) : '';
+            // a picture from an extension's address must allow the canvas to use it (CORS)
+            if (/^https?:/i.test(src)) img.crossOrigin = 'anonymous';
+            img.src = src;
         });
     }
 
@@ -405,7 +408,7 @@ const HVImage = (function () {
 
     function present(items) {
         const old = document.getElementById('hv-image-viewer');
-        if (old) old.remove();
+        if (old) { old.remove(); if (typeof HVUI !== 'undefined' && HVUI.lockScroll) HVUI.lockScroll(false); }
         const urls = items.map(item => URL.createObjectURL(item.blob));
         let files = [];
         try { files = items.map(item => new File([item.blob], item.name, { type: 'image/png' })); } catch (e) { files = []; }
@@ -415,9 +418,11 @@ const HVImage = (function () {
         Object.assign(box.style, {
             position: 'fixed', top: '0', right: '0', bottom: '0', left: '0', zIndex: '10000', overflowY: 'auto',
             background: 'rgba(0, 0, 0, 0.88)', padding: '16px', boxSizing: 'border-box', color: '#fff',
-            textAlign: 'center', WebkitOverflowScrolling: 'touch', fontFamily: 'inherit'
+            textAlign: 'center', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', fontFamily: 'inherit'
         });
-        const close = () => { box.remove(); urls.forEach(url => URL.revokeObjectURL(url)); };
+        const lock = typeof HVUI !== 'undefined' && HVUI.lockScroll;
+        if (lock) HVUI.lockScroll(true);
+        const close = () => { if (!box.parentNode) return; box.remove(); urls.forEach(url => URL.revokeObjectURL(url)); if (lock) HVUI.lockScroll(false); };
 
         const hint = document.createElement('p');
         hint.textContent = 'Press and hold a picture, then choose Save Image or Add to Photos.';

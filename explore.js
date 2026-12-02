@@ -92,8 +92,9 @@ const HVExplore = (function () {
         return box;
     }
     let modal = null, sheet = null;
-    function closeModal() { if (modal) { modal.remove(); modal = null; } }
+    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); } }
     function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } document.body.classList.remove('hv-has-sheet'); }
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeModal(); closeSheet(); } });
     function openModal(build) {
         closeModal();
         const wrap = el('div', 'hv-modal');
@@ -103,6 +104,7 @@ const HVExplore = (function () {
         build(box);
         wrap.appendChild(box);
         document.body.appendChild(wrap);
+        HVUI.lockScroll(true);
         modal = wrap;
         fitNames(box);
     }
@@ -336,10 +338,11 @@ const HVExplore = (function () {
     // ---------------------------------------------------------------------------------------------
     let mapKind = 'cube', yaw = 0.6, pitch = 0.4, shown = null;
     const MAP_NOTES = {
-        radar: 'Your average in each category, next to your three closest ideologies.',
-        plane: 'Every ideology is a dot and the ring is you. Tap a dot to see which one it is.',
-        cube: 'Every ideology is a dot in space and the ring is you. Drag to turn it.'
+        radar: 'How well each of your three closest ideologies fits the values you added, by category. Outer ring: a full match. Middle ring: neutral. Centre: a full clash. A hollow dot: none of your values in that category is one the ideology lists.',
+        plane: 'Every ideology is a dot, and ideologies with alike stances sit close together. The ring is you, at the centre of your closest ideologies. Tap a dot for its name.',
+        cube: 'The same map with a third direction. Drag to turn it; dots farther away are fainter. The ring is you, at the centre of your closest ideologies.'
     };
+    const valueName = id => HV.nameOf(HV.categoryOf[id], id);
     const NS = 'http://www.w3.org/2000/svg';
     function svgNode(tag, attrs) { const n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(k => n.setAttribute(k, attrs[k])); return n; }
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -390,6 +393,8 @@ const HVExplore = (function () {
         draw(); label();
         view.appendChild(svg);
         view.appendChild(tag);
+        const dirs = mapKind === 'plane' ? [['Left to right', 0], ['Bottom to top', 1]] : [['First direction', 0], ['Second direction', 1], ['Third direction', 2]];
+        view.appendChild(note(dirs.map(([name, k]) => `${name}: ${sp.ends[k].lows.slice(0, 2).map(valueName).join(', ')} at one end, ${sp.ends[k].highs.slice(0, 2).map(valueName).join(', ')} at the other.`).join(' ')));
         if (you) {
             view.appendChild(note('Closest to you:'));
             view.appendChild(row(sp.labs.slice().sort((a, b) => dist(sp.pos[a], you) - dist(sp.pos[b], you)).slice(0, 6).map(l => bubble(l, true))));
@@ -401,15 +406,35 @@ const HVExplore = (function () {
         const r = HVX.radar(answers, ranked.map(x => x.label));
         if (r.cats.length < 3) { view.appendChild(note('Answer values in at least three categories to see it.')); return; }
         const size = 440, mid = size / 2, rad = 140, n = r.cats.length;
-        const svg = svgNode('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'Radar' });
+        const dashes = ['', '7 4', '2 4'];
+        const svg = svgNode('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'Radar: how well your closest ideologies fit your values in each category' });
         svg.style.cssText = 'width:100%;max-width:520px;height:auto';
         const at = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; const k = rad * (v + 1) / 2; return [mid + Math.cos(a) * k, mid + Math.sin(a) * k]; };
-        [-1, 0, 1].forEach(lvl => svg.appendChild(svgNode('polygon', { points: r.cats.map((c, i) => at(i, lvl).join(',')).join(' '), fill: 'none', stroke: 'var(--text-dim)', 'stroke-opacity': 0.35 })));
-        r.cats.forEach((c, i) => { const p = at(i, 1.22); const t = svgNode('text', { x: p[0], y: p[1], 'text-anchor': 'middle', 'dominant-baseline': 'middle', fill: 'currentColor', 'font-size': 12 }); t.textContent = categoryTitles[c] || c; svg.appendChild(t); });
-        r.others.forEach(o => svg.appendChild(svgNode('polygon', { points: o.values.map((v, i) => at(i, v).join(',')).join(' '), fill: color(o.label), 'fill-opacity': 0.18, stroke: color(o.label), 'stroke-width': 2 })));
-        svg.appendChild(svgNode('polygon', { points: r.you.map((v, i) => at(i, v).join(',')).join(' '), fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 3 }));
+        [0, 1].forEach(lvl => svg.appendChild(svgNode('polygon', { points: r.cats.map((c, i) => at(i, lvl).join(',')).join(' '), fill: 'none', stroke: 'var(--text-dim)', 'stroke-opacity': lvl ? 0.5 : 0.3, 'stroke-dasharray': lvl ? '' : '3 4' })));
+        r.cats.forEach((c, i) => {
+            const e = at(i, 1), p = at(i, 1.22);
+            svg.appendChild(svgNode('line', { x1: mid, y1: mid, x2: e[0], y2: e[1], stroke: 'var(--text-dim)', 'stroke-opacity': 0.25 }));
+            const t = svgNode('text', { x: p[0], y: p[1], 'text-anchor': 'middle', 'dominant-baseline': 'middle', fill: 'currentColor', 'font-size': 12 });
+            t.textContent = categoryTitles[c] || c;
+            svg.appendChild(t);
+        });
+        r.others.forEach((o, k) => {
+            const pts = o.values.map((v, i) => at(i, v));
+            svg.appendChild(svgNode('polygon', { points: pts.map(q => q.join(',')).join(' '), fill: color(o.label), 'fill-opacity': 0.14, stroke: color(o.label), 'stroke-width': 2.5, 'stroke-dasharray': dashes[k % 3], 'stroke-linejoin': 'round' }));
+            pts.forEach((q, i) => svg.appendChild(svgNode('circle', { cx: q[0].toFixed(1), cy: q[1].toFixed(1), r: 4, fill: o.none[i] ? 'var(--bg-color)' : color(o.label), stroke: color(o.label), 'stroke-width': 2 })));
+        });
         view.appendChild(svg);
-        view.appendChild(row(ranked.map(x => bubble(x.label, true))));
+        const legend = el('div', 'hv-pills');
+        ranked.forEach((x, k) => {
+            const key = svgNode('svg', { width: 34, height: 10, 'aria-hidden': 'true' });
+            key.appendChild(svgNode('line', { x1: 0, y1: 5, x2: 34, y2: 5, stroke: color(x.label), 'stroke-width': 3, 'stroke-dasharray': dashes[k % 3] }));
+            const item = el('span');
+            item.style.cssText = 'display:inline-flex;align-items:center;gap:6px;font-size:0.9rem';
+            item.appendChild(key);
+            item.appendChild(document.createTextNode(x.label));
+            legend.appendChild(item);
+        });
+        view.appendChild(legend);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -436,8 +461,10 @@ const HVExplore = (function () {
     function renderLens() {
         const lens = HVX.loadLens();
         const save = () => { HVX.saveLens(lens); render(); };
+        view.appendChild(note('Each axis is a weighted average of the values you pick: a positive weight moves anyone who agrees with that value toward the high end, a negative weight toward the low end. Tap a value to change its weight.'));
         [['x', 'Horizontal axis'], ['y', 'Vertical axis']].forEach(([axis, title]) => {
-            view.appendChild(note(title + ' \u2014 tap a value to set its weight'));
+            const ends = HVX.lensEnds(lens[axis]);
+            view.appendChild(note(`${title}: ${ends.low.map(valueName).join(', ') || '\u2014'} at the low end, ${ends.high.map(valueName).join(', ') || '\u2014'} at the high end`));
             const flex = el('div', 'values-flex-container');
             lens[axis].slice().sort((a, b) => a.w - b.w).forEach(item => {
                 const cat = HV.categoryOf[item.v];
@@ -453,7 +480,7 @@ const HVExplore = (function () {
             add.style.color = 'inherit';
             add.onclick = event => { event.preventDefault(); pickValue(v => { if (!lens[axis].some(i => i.v === v)) lens[axis].push({ v, w: 0.5 }); save(); }); };
             add.appendChild(el('div', 'result-icon result-none add-icon'));
-            add.appendChild(el('p', 'result-text', 'Add value'));
+            add.appendChild(el('p', 'result-text', 'Add new value'));
             flex.appendChild(add);
             view.appendChild(flex);
         });
@@ -476,6 +503,10 @@ const HVExplore = (function () {
         if (hasAnswers()) { const c = at(HVX.lensOfAnswers(lens, answers)); svg.appendChild(svgNode('circle', { cx: c[0], cy: c[1], r: 11, fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 3 })); }
         view.appendChild(svg);
         view.appendChild(tag);
+        if (hasAnswers()) {
+            const px = HVX.lensParts(lens.x, answers), py = HVX.lensParts(lens.y, answers);
+            view.appendChild(note(`The ring rests on ${px.used} of ${px.total} horizontal and ${py.used} of ${py.total} vertical values: only the ones you added count.`));
+        }
         view.appendChild(barRow([entry('undo', 'Reset the lens', () => { try { localStorage.removeItem('hvx_lens'); } catch (e) { /* none */ } render(); })]));
     }
     function pickValue(onPick) {

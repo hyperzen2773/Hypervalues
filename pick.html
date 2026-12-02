@@ -19,8 +19,13 @@
     </div>
 
     <script src="data.js"></script>
-    <script src="pack.js"></script>
-    <script src="scoring.js"></script>
-    <script src="pick.js"></script>
+    <script>
+        // the scripts that need the data load after it is ready
+        HVData.boot([
+        'pack.js',
+        'scoring.js',
+        'pick.js'
+        ]);
+    </script>
 </body>
 </html>

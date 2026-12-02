@@ -1,0 +1,18 @@
+{
+  "format": "hypervalues-registry",
+  "version": 1,
+  "extensions": [
+    {
+      "url": "https://raw.githubusercontent.com/hyperzen2773/hypervalues-core/main/links.txt",
+      "name": "HyperValues Core",
+      "description": "The values, ideologies and questions that HyperValues was made with.",
+      "status": "reviewed"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/hyperzen2773/hypervalues-core/main/community.txt",
+      "name": "HyperValues Community",
+      "description": "Values, ideologies and questions that people sent in. Nobody of the project has read them.",
+      "status": "unreviewed"
+    }
+  ]
+}

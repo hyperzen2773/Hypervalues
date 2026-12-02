@@ -24,186 +24,20 @@
             <button id="icon-source-btn" style="display: none;" onclick="openIconSource()">Original Icon Source</button>
             <div id="original-work-sign" class="original-work-sign" style="display: none;">Source not provided</div>
             <button id="remove-value-btn" style="display: none;">Remove value</button>
+            <button id="copy-link-btn" style="display: none;">Copy link</button>
             <button id="back-btn" onclick="window.history.back()">Back</button>
         </div>
     </div>
 
     <script src="data.js"></script>
-    <script src="pack.js"></script>
-    <script src="scoring.js"></script>
-    <script src="slider.js"></script>
     <script>
-        const urlParams = new URLSearchParams(window.location.search);
-        const itemId = urlParams.get('id');
-        const category = urlParams.get('cat');
-        const type = urlParams.get('type');
-
-        const titleEl = document.getElementById('ideology-title');
-        const descEl = document.getElementById('ideology-description');
-        const iconEl = document.getElementById('ideology-icon');
-        const sourceBtn = document.getElementById('icon-source-btn');
-        const originalSign = document.getElementById('original-work-sign');
-
-        if (!itemId) {
-            titleEl.innerText = "NOT FOUND";
-            descEl.innerText = "No item specified.";
-            iconEl.style.display = 'none';
-            sourceBtn.style.display = 'none';
-            originalSign.style.display = 'none';
-        } else if (type === 'ideology') {
-            titleEl.innerText = itemId.toUpperCase();
-            iconEl.style.display = 'none';
-            sourceBtn.style.display = 'none';
-            originalSign.style.display = 'none';
-            descEl.innerText = descriptions[itemId] || "Description coming soon!";
-            buildViewer(itemId);
-        } else {
-            const prettyName = (resultsMapping[category] && resultsMapping[category][itemId])
-                                ? resultsMapping[category][itemId]
-                                : itemId.replace(/_/g, ' ');
-
-            titleEl.innerText = prettyName.toUpperCase();
-            iconEl.src = HVPack.iconUrl(category, itemId);
-            iconEl.onerror = () => { iconEl.style.display = 'none'; };
-            descEl.innerText = descriptions[itemId] || "Description coming soon!";
-
-            if (HVPack.isCustomValue(itemId)) {
-                sourceBtn.style.display = 'none';
-                originalSign.innerText = 'Custom value';
-                originalSign.style.display = 'block';
-            } else if (HVPack.hasCustomIcon(itemId)) {
-                sourceBtn.style.display = 'none';
-                originalSign.innerText = 'Custom icon';
-                originalSign.style.display = 'block';
-            } else if (iconSources[itemId] === "ai") {
-                sourceBtn.style.display = 'none';
-                originalSign.innerText = 'AI-generated icon';
-                originalSign.style.display = 'block';
-            } else if (iconSources[itemId] && iconSources[itemId] !== "") {
-                sourceBtn.style.display = 'block';
-                originalSign.style.display = 'none';
-            } else {
-                sourceBtn.style.display = 'none';
-                originalSign.innerText = 'Source not provided';
-                originalSign.style.display = 'block';
-            }
-        }
-
-
-        // ---------------------------------------------------------------------------
-        // Ideology page: the values its definition mentions, by category, each with the ideology's stance
-        // from -1 (it opposes the value) to +1 (it matches it), ringed by how they compare with your values
-        // ---------------------------------------------------------------------------
-        function buildViewer(label) {
-            const viewer = document.getElementById('ideology-viewer');
-            const answers = HV.loadAnswers();
-            // rings only when opened from the results page (the link carries compare=1)
-            const hasResults = urlParams.get('compare') === '1' && categories.some(cat => answers[cat]);
-
-            const stances = HV.stancesByCategory(label);
-            const order = HV.valueOrder(label);
-            if (!Object.keys(stances).length) return;
-
-
-            const list = document.createElement('div');
-            list.id = 'values-container';
-            list.className = 'category-list';
-            viewer.appendChild(list);
-            viewer.style.display = 'flex';
-
-            function ringText(answered, value) {
-                if (!answered) return 'No value of yours in this category';
-                const chosen = answered.find(item => item.value === value);
-                return chosen ? `You gave this ${HV.signed(chosen.agree)}` : 'Not among your values';
-            }
-
-            categories.forEach(cat => {
-                const section = document.createElement('div');
-                section.className = 'category-section';
-                const title = document.createElement('h2');
-                title.className = 'category-title';
-                title.textContent = categoryTitles[cat] || cat;
-                const flex = document.createElement('div');
-                flex.className = 'values-flex-container';
-
-                // listed values first (matching to opposing), then the unlisted ones at 75% transparency
-                const items = order[cat] || [];
-                items.forEach(item => {
-                    const value = item.value;
-                    const tile = document.createElement('a');
-                    tile.className = 'result-item';
-                    tile.href = `description.html?id=${value}&cat=${cat}`;
-                    tile.style.textDecoration = 'none';
-                    tile.style.color = 'inherit';
-
-                    const img = document.createElement('img');
-                    img.src = HVPack.iconUrl(cat, value);
-                    img.className = 'result-icon';
-                    img.alt = '';
-                    img.style.borderRadius = '50%';
-                    img.onerror = () => { img.style.display = 'none'; };
-
-                    const name = document.createElement('p');
-                    name.className = 'result-text';
-                    setName(name, HV.nameOf(cat, value));
-
-                    tile.appendChild(img);
-                    tile.appendChild(name);
-
-                    const stance = document.createElement('p');
-                    stance.className = 'result-agree';
-                    stance.textContent = HV.signed(item.stance);
-                    tile.appendChild(stance);
-
-                    let hint = `${HV.nameOf(cat, value)}: this ideology ${item.stance > 0 ? 'matches' : 'opposes'} it (${HV.signed(item.stance)})`;
-                    if (!item.listed) {
-                        tile.style.opacity = '0.75';
-                        hint = `${HV.nameOf(cat, value)}: its definition does not mention this value (the model guesses ${HV.signed(item.stance)})`;
-                    }
-                    if (hasResults) {                     // the ring works the same for listed and unlisted values
-                        const score = HV.valueScore(value, answers, item.stance);
-                        img.style.boxShadow = `0 0 0 3px var(--bg-color), 0 0 0 6px ${HV.ringColor(score)}`;
-                        hint += `. ${ringText(answers[cat], value)}; fit ${HV.signed(score)}`;
-                    }
-                    tile.title = hint;
-                    flex.appendChild(tile);
-                });
-                section.appendChild(title);
-                section.appendChild(flex);
-                list.appendChild(section);
-            });
-            fitNames(list);
-        }
-
-        // opened from the list of your values: a slider from -1 to +1 and a button to remove the value
-        if (itemId && type !== 'ideology' && urlParams.get('edit') === '1') {
-            const answers = HV.loadAnswers();
-            const list = answers[category] || [];
-            const item = list.find(entry => entry.value === itemId);
-            if (item) {
-                const holder = document.getElementById('value-edit');
-                holder.style.display = 'flex';
-                holder.appendChild(makeSlider(item.agree, value => {
-                    item.agree = value;
-                    HV.saveAnswers(answers);
-                }));
-
-                const remove = document.getElementById('remove-value-btn');
-                remove.style.display = '';
-                remove.onclick = () => {
-                    list.splice(list.indexOf(item), 1);
-                    if (!list.length) delete answers[category];
-                    HV.saveAnswers(answers);
-                    window.location.href = `results.html#cat-${category}`;
-                };
-                document.getElementById('back-btn').innerText = 'Done';
-            }
-        }
-
-        function openIconSource() {
-            const sourceUrl = iconSources[itemId];
-            if (sourceUrl) window.open(sourceUrl, '_blank');
-        }
+        // the scripts that need the data load after it is ready
+        HVData.boot([
+        'pack.js',
+        'scoring.js',
+        'slider.js',
+        'description_page.js'
+        ]);
     </script>
 </body>
 </html>

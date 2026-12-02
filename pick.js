@@ -14,16 +14,38 @@ if (!HVPack.isCustom()) {
 } else {
     const answers = HV.loadAnswers();
     const list = answers[category] || [];
-    document.getElementById('pick-title').textContent = categoryTitles[category] || category;
+    document.getElementById('pick-title').textContent = 'Pick a value';
     const container = document.getElementById('pick-container');
+    const section = document.createElement('div');
+    section.className = 'category-section';
+    const heading = document.createElement('h2');
+    heading.className = 'category-title';
+    heading.textContent = categoryTitles[category] || category;
+    section.appendChild(heading);
+    const total = Object.keys(resultsMapping[category]).length;
+    const added = Object.keys(resultsMapping[category]).filter(id => list.some(item => item.value === id)).length;
+    const caption = document.createElement('p');
+    caption.className = 'hv-caption';
+    caption.style.margin = '0 0 14px';
+    caption.textContent = `${added} of ${total} added`;
+    const find = document.createElement('input');
+    find.type = 'text';
+    find.placeholder = 'Search';
+    find.className = 'hv-input hv-search';
+    find.setAttribute('aria-label', 'Search values');
+    section.appendChild(caption);
+    section.appendChild(find);
     const flex = document.createElement('div');
     flex.className = 'values-flex-container';
+    flex.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));justify-items:center;';
 
     const ids = Object.keys(resultsMapping[category]);
     ids.forEach(id => {
         const done = list.find(item => item.value === id);
         const tile = document.createElement('a');
         tile.className = 'result-item';
+        tile.style.width = '100%';
+        tile.style.maxWidth = '140px';
         tile.style.textDecoration = 'none';
         tile.style.color = 'inherit';
         tile.href = done ? `description.html?id=${id}&cat=${category}&edit=1` : '#';
@@ -52,9 +74,15 @@ if (!HVPack.isCustom()) {
 
         tile.appendChild(img);
         tile.appendChild(name);
+        tile.dataset.name = HV.nameOf(category, id).toLowerCase();
         flex.appendChild(tile);
     });
-    container.appendChild(flex);
+    section.appendChild(flex);
+    find.oninput = () => {
+        const query = find.value.trim().toLowerCase();
+        Array.from(flex.children).forEach(tile => { tile.style.display = !query || tile.dataset.name.includes(query) ? '' : 'none'; });
+    };
+    container.appendChild(section);
     if (typeof fitNames === 'function') fitNames(container);
 
     // If the category has questions (with the changes of the pack), they are another way to get a value

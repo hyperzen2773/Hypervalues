@@ -17,9 +17,13 @@
         <div id="buttons"></div>
 
         <script src="data.js"></script>
-        <script src="pack.js"></script>
-        <script src="scoring.js"></script>
-        <script src="quiz.js"></script>
-    </div>
+    <script>
+        // the scripts that need the data load after it is ready
+        HVData.boot([
+        'pack.js',
+        'scoring.js',
+        'quiz.js'
+        ]);
+    </script>
 </body>
 </html>

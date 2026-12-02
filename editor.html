@@ -13,7 +13,7 @@
     <div class="main-container">
         <div class="title-container">
             <h1>HyperValues</h1>
-            <span class="version-text">v3.14.6</span>
+            <span class="version-text">v3.15.0</span>
         </div>
         <div id="editor-tabs" class="hv-bar hv-stick" role="tablist"></div>
         <div id="editor-body"></div>
@@ -21,11 +21,16 @@
 
     <script>var HV_NO_PACK = true;</script>
     <script src="data.js"></script>
-    <script src="pack.js"></script>
-    <script src="scoring.js"></script>
-    <script src="slider.js"></script>
-    <script src="custom_ui.js"></script>
-    <script src="hvx.js"></script>
-    <script src="editor.js"></script>
+    <script>
+        // the scripts that need the data load after it is ready
+        HVData.boot([
+        'pack.js',
+        'scoring.js',
+        'slider.js',
+        'custom_ui.js',
+        'hvx.js',
+        'editor.js'
+        ]);
+    </script>
 </body>
 </html>

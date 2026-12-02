@@ -640,7 +640,7 @@ const HVPack = (function () {
     }
 
     // ---------------------------------------------------------------------------------------------
-    // The question tree (questions_tree.json): a list of nodes per category. A node with options is a question, a
+    // The question tree (questionTree in data.js): a list of nodes per category. A node with options is a question, a
     // node without options is a value (what the person gets); the first question is where the category starts.
     // ---------------------------------------------------------------------------------------------
     // The questions of a category as they are with a pack's changes: [{ id, text, options: [{ text, next, color? }] }]
@@ -676,7 +676,7 @@ const HVPack = (function () {
             if (!changed) return questions;
         }
     }
-    // Applies the pack's changes to a tree that was read from questions_tree.json (changes it in place). The values
+    // Applies the pack's changes to a tree that was read from the extensions (changes it in place). The values
     // a pack removed or added are taken into account, so a question never leads to a value that does not exist.
     function applyTree(tree) {
         const skipped = [];
@@ -707,11 +707,9 @@ const HVPack = (function () {
         report.skipped.push(...skipped);
         return { skipped };
     }
+    // The questions of the chosen extensions (questionTree in data.js), as a copy that can be changed
     function fetchBaseTree() {
-        return fetch('questions_tree.json').then(res => {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.json();
-        });
+        return Promise.resolve(JSON.parse(JSON.stringify(typeof questionTree !== 'undefined' ? questionTree : {})));
     }
     // The tree as the quiz plays it: with the pack's changes in custom mode
     function loadTree() {
@@ -765,11 +763,11 @@ const HVPack = (function () {
         return parts.length ? parts.join(', ') : 'no changes';
     }
 
-    // The picture of a value: the SVG a pack gave it, or its file in icons/ (in the category it came from), or for a
-    // value a pack added without a picture a gray circle with its first letter
+    // The picture of a value: the SVG a pack gave it, or the link its extension gave it (valueIcons in data.js), or a
+    // gray circle with its first letter (for a value a pack added without a picture, or an extension did not)
     function iconUrl(category, id) {
         if (customIcons.has(id)) return svgUri(customIcons.get(id));
-        if (!customValues.has(id)) return 'icons/' + (has(movedFrom, id) ? movedFrom[id] : category) + '/' + id + '.svg';
+        if (!customValues.has(id) && typeof valueIcons !== 'undefined' && has(valueIcons, id)) return valueIcons[id];
         const name = (typeof resultsMapping !== 'undefined' && resultsMapping[category] && resultsMapping[category][id]) || id;
         const letter = (Array.from(name.trim())[0] || '?').toUpperCase().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#8b949e"/>' +

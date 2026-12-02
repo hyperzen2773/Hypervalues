@@ -14,6 +14,7 @@ const HVUI = (function () {
         flag: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
         image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
         undo: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+        redo: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
         link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/>',
         back: '<path d="m15 5-7 7 7 7"/>',
         palette: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.4-2.1-.6-1.2.1-2.4 1.5-2.4H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="11" r="1"/>',
@@ -198,5 +199,22 @@ const HVUI = (function () {
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => showLink(url)); else showLink(url);
         }, 30), () => toast('The link could not be made.', true));
     }
-    return { svg, round, bar, barItem, labeled, loadScripts, linkReady, copyPackLink, setIcon, toast, arm, importPack, hasChanges, copyPack };
+    // Keeps the page behind an open page or window from scrolling (also on iOS): the body is fixed where it was
+    let lockDepth = 0, lockY = 0;
+    function lockScroll(on) {
+        if (on) {
+            if (lockDepth++ > 0) return;
+            lockY = window.pageYOffset || document.documentElement.scrollTop || 0;
+            const s = document.body.style;
+            s.position = 'fixed'; s.top = (-lockY) + 'px'; s.left = '0'; s.right = '0'; s.width = '100%';
+            document.documentElement.style.overflow = 'hidden';
+        } else {
+            if (lockDepth === 0 || --lockDepth > 0) return;
+            const s = document.body.style;
+            s.position = ''; s.top = ''; s.left = ''; s.right = ''; s.width = '';
+            document.documentElement.style.overflow = '';
+            window.scrollTo(0, lockY);
+        }
+    }
+    return { lockScroll, svg, round, bar, barItem, labeled, loadScripts, linkReady, copyPackLink, setIcon, toast, arm, importPack, hasChanges, copyPack };
 })();

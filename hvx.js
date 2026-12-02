@@ -154,7 +154,7 @@ const HVX = (function () {
         }
         const pos = {};
         labs.forEach((l, i) => { pos[l] = comps.map(c => X[i].reduce((s, x, j) => s + x * c[j], 0)); });
-        space = { labs, vals, comps, pos, mean, ends: comps.map(c => { const order = vals.map((v, j) => [v, c[j]]).sort((a, b) => a[1] - b[1]); return { low: order[0][0], high: order[order.length - 1][0] }; }) };
+        space = { labs, vals, comps, pos, mean, ends: comps.map(c => { const order = vals.map((v, j) => [v, c[j]]).sort((a, b) => a[1] - b[1]); return { low: order[0][0], high: order[order.length - 1][0], lows: order.slice(0, 3).map(o => o[0]), highs: order.slice(-3).reverse().map(o => o[0]) }; }) };
         return space;
     }
     // Where you are: the average place of your closest ideologies
@@ -165,15 +165,31 @@ const HVX = (function () {
         if (!top.length || !total) return null;
         return [0, 1, 2].map(k => top.reduce((s, t) => s + sp.pos[t.label][k] * t.probability, 0) / total);
     }
-    // The category radar: for you the average of your answers, for an ideology the average of its listed stances
+    // The category radar: for each ideology how well it fits the values you added in each category, from -1 (clash)
+    // to +1 (match); null where you added no value that the ideology lists
+    function categoryFit(answers, label) {
+        const listed = HV.stancesByCategory(label);
+        const mine = {};
+        flat(answers).forEach(item => { mine[item.value] = true; });
+        const result = {};
+        Object.keys(resultsMapping).forEach(cat => {
+            let sum = 0, count = 0;
+            (listed[cat] || []).forEach(item => {
+                if (!mine[item.value]) return;
+                sum += HV.valueScore(item.value, answers, item.stance);
+                count++;
+            });
+            result[cat] = count ? sum / count : null;
+        });
+        return result;
+    }
     function radar(answers, labelList) {
         const cats = Object.keys(resultsMapping).filter(cat => (answers[cat] || []).length);
-        const you = cats.map(cat => answers[cat].reduce((s, i) => s + i.agree, 0) / answers[cat].length);
         const others = labelList.map(label => {
-            const listed = HV.stancesByCategory(label);
-            return { label, values: cats.map(cat => (listed[cat] && listed[cat].length) ? listed[cat].reduce((s, i) => s + i.stance, 0) / listed[cat].length : 0) };
+            const fit = categoryFit(answers, label);
+            return { label, values: cats.map(cat => (fit[cat] === null ? 0 : fit[cat])), none: cats.map(cat => fit[cat] === null) };
         });
-        return { cats, you, others };
+        return { cats, others };
     }
 
     // ----- Tensions among your own answers: pairs you hold that the ideologies seldom hold together
@@ -204,9 +220,9 @@ const HVX = (function () {
     }
 
     // ----- Lenses: an axis you define from values and weights; an ideology or you lands at the weighted average
-    const LENS_KEY = 'hvx_lens';
+    const lensKey = () => ((typeof HVPack !== 'undefined' && HVPack.isCustom && HVPack.isCustom()) ? 'hvx_lens_custom' : 'hvx_lens');
     function loadLens() {
-        try { const lens = JSON.parse(localStorage.getItem(LENS_KEY) || 'null'); if (lens && Array.isArray(lens.x) && Array.isArray(lens.y)) return lens; } catch (e) { /* none saved */ }
+        try { const lens = JSON.parse(localStorage.getItem(lensKey()) || 'null'); if (lens && Array.isArray(lens.x) && Array.isArray(lens.y)) return lens; } catch (e) { /* none saved */ }
         const sp = build3();
         const axis = k => {
             const order = sp.vals.map((v, j) => ({ v, w: sp.comps[k][j] })).sort((p, q) => Math.abs(q.w) - Math.abs(p.w)).slice(0, 5);
@@ -215,13 +231,25 @@ const HVX = (function () {
         };
         return { x: axis(0), y: axis(1) };
     }
-    function saveLens(lens) { try { localStorage.setItem(LENS_KEY, JSON.stringify(lens)); } catch (e) { /* no storage */ } }
+    function saveLens(lens) { try { localStorage.setItem(lensKey(), JSON.stringify(lens)); } catch (e) { /* no storage */ } }
     function lensPosition(axis, get) {
         let sum = 0, weight = 0;
         axis.forEach(item => { const x = get(item.v); if (x === null) return; sum += item.w * x; weight += Math.abs(item.w); });
         return weight ? sum / weight : 0;
     }
     function lensOfIdeology(lens, label) { return [lensPosition(lens.x, v => (HV.categoryOf[v] ? score(label, v) : null)), lensPosition(lens.y, v => (HV.categoryOf[v] ? score(label, v) : null))]; }
+    // The names at the two ends of an axis: the values with the most weight on each side
+    function lensEnds(axis) {
+        const pick = sign => axis.filter(i => i.w * sign > 0).sort((p, q) => Math.abs(q.w) - Math.abs(p.w)).slice(0, 2).map(i => i.v);
+        return { low: pick(-1), high: pick(1) };
+    }
+    // How many of the axis's values you answered, and what each adds to your place
+    function lensParts(axis, answers) {
+        const map = {};
+        flat(answers).forEach(item => { map[item.value] = item.agree; });
+        const parts = axis.filter(i => i.v in map).map(i => ({ value: i.v, weight: i.w, agree: map[i.v], part: i.w * map[i.v] }));
+        return { used: parts.length, total: axis.length, parts };
+    }
     function lensOfAnswers(lens, answers) {
         const map = {};
         flat(answers).forEach(item => { map[item.value] = item.agree; });
@@ -320,7 +348,7 @@ const HVX = (function () {
 
     return {
         VERSION, labels, valueIds, row, score, isListed, flat, build, answeredCount, answersOf, explain, differences, decider, close, compare, build3,
-        placeOf, radar, tensions, loadLens, saveLens, lensOfIdeology, lensOfAnswers, hashOf, encode, decode, codeFrom, versions, keep, dropVersion,
+        placeOf, radar, categoryFit, lensEnds, lensParts, tensions, loadLens, saveLens, lensOfIdeology, lensOfAnswers, hashOf, encode, decode, codeFrom, versions, keep, dropVersion,
         packs, snapshotPack, restorePack
     };
 })();
