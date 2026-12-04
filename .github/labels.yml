@@ -1,22 +1,22 @@
-- {name: bug, color: d73a4a, description: Something does not work}
-- {name: new-value, color: 0e8a16, description: A value to add to the quiz}
-- {name: new-ideology, color: 0e8a16, description: An ideology to add}
-- {name: wrong-stance, color: fbca04, description: An ideology holds a value it should not, or lacks one}
-- {name: definition, color: c5def5, description: The text of a definition}
-- {name: pack-submission, color: 5319e7, description: A pack someone shared}
-- {name: valid-pack, color: 0e8a16, description: The pack was read without errors}
-- {name: invalid-pack, color: b60205, description: The pack has errors}
-- {name: good first issue, color: 7057ff, description: A small task to start with}
-- {name: help wanted, color: 008672, description: Anyone may take this}
-- {name: stale, color: ededed, description: No activity for a long time}
-- {name: data, color: 1d76db, description: Values, ideologies, questions, icons}
-- {name: scoring, color: 1d76db, description: How the result is calculated}
-- {name: custom-pages, color: 1d76db, description: Packs and the editor}
-- {name: explore, color: 1d76db, description: The Explore pages}
-- {name: quiz, color: 1d76db, description: The questions and sliders}
-- {name: design, color: 1d76db, description: Looks of the pages}
-- {name: tools, color: 1d76db, description: Checks and automation}
-- {name: docs, color: 1d76db, description: Text outside the quiz}
-- {name: extension-submission, color: 5319e7, description: The link of an extension someone sent}
-- {name: valid-extension, color: 0e8a16, description: The extension was read without errors}
-- {name: invalid-extension, color: b60205, description: The extension has errors}
+- {name: bug, color: "d73a4a", description: "Something does not work"}
+- {name: new-value, color: "0e8a16", description: "A value to add to the quiz"}
+- {name: new-ideology, color: "0e8a16", description: "An ideology to add"}
+- {name: wrong-stance, color: "fbca04", description: "An ideology holds a value it should not, or lacks one"}
+- {name: definition, color: "c5def5", description: "The text of a definition"}
+- {name: pack-submission, color: "5319e7", description: "A pack someone shared"}
+- {name: valid-pack, color: "0e8a16", description: "The pack was read without errors"}
+- {name: invalid-pack, color: "b60205", description: "The pack has errors"}
+- {name: good first issue, color: "7057ff", description: "A small task to start with"}
+- {name: help wanted, color: "008672", description: "Anyone may take this"}
+- {name: stale, color: "ededed", description: "No activity for a long time"}
+- {name: data, color: "1d76db", description: "Values, ideologies, questions, icons"}
+- {name: scoring, color: "1d76db", description: "How the result is calculated"}
+- {name: custom-pages, color: "1d76db", description: "Packs and the editor"}
+- {name: explore, color: "1d76db", description: "The Explore pages"}
+- {name: quiz, color: "1d76db", description: "The questions and sliders"}
+- {name: design, color: "1d76db", description: "Looks of the pages"}
+- {name: tools, color: "1d76db", description: "Checks and automation"}
+- {name: docs, color: "1d76db", description: "Text outside the quiz"}
+- {name: extension-submission, color: "5319e7", description: "The link of an extension someone sent"}
+- {name: valid-extension, color: "0e8a16", description: "The extension was read without errors"}
+- {name: invalid-extension, color: "b60205", description: "The extension has errors"}
