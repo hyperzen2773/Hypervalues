@@ -569,16 +569,34 @@
         }
     }
 
-    // Removing a category only hides it. The questions of a category that has some can be kept: they are copied into
+    // The category that takes the values of a removed category: the one titled Uncategorized (a removed one comes back),
+    // or a new one. The values are moved with the same edits the value page writes, so nothing else in the pack changes.
+    const UNCATEGORIZED = 'Uncategorized';
+    function uncategorizedFor(pack, except) {
+        const found = allCategories().find(c => c !== except && norm(catTitle(c)) === norm(UNCATEGORIZED));
+        if (found) {
+            pack.categories.remove = pack.categories.remove.filter(id => id !== found);
+            return found;
+        }
+        const id = newCategoryId(UNCATEGORIZED);
+        pack.categories.add[id] = UNCATEGORIZED;
+        return id;
+    }
+
+    // Removing a category only hides it. Its values (the ones that are not removed) can be kept in Uncategorized, which
+    // is what the first choice does. The questions of a category that has some can be kept too: they are copied into
     // another category, and an answer that leads to them can be added there.
     function removeCategory(cat) {
         const questions = baseTree ? effQuestions(cat) : [];
         const targets = effCategories().filter(c => c !== cat);
+        const held = effValues(cat).filter(v => !v.removed);
+        const askQuestions = questions.length > 0 && targets.length > 0;
         const hide = () => change(pack => { if (!pack.categories.remove.includes(cat)) pack.categories.remove.push(cat); });
-        if (!questions.length || !targets.length) { hide(); return; }
+        if (!askQuestions && !held.length) { hide(); return; }
         const received = {};
         allValues().forEach(v => { if (v.baseCat === cat && v.cat !== cat && !v.removed && targets.includes(v.cat)) received[v.cat] = (received[v.cat] || 0) + 1; });
-        let target = Object.keys(received).sort((a, b) => received[b] - received[a])[0] || targets[0];
+        let target = askQuestions ? (Object.keys(received).sort((a, b) => received[b] - received[a])[0] || targets[0]) : null;
+        let keepValues = held.length > 0;
         let link = false;
         openModal(box => {
             box.appendChild(el('h2', 'category-title', catTitle(cat)));
@@ -586,6 +604,18 @@
             box.appendChild(holder);
             const draw = () => {
                 holder.textContent = '';
+                if (held.length) {
+                    if (askQuestions) holder.appendChild(el('p', 'hv-caption', 'Values'));
+                    const valueRow = el('div', 'hv-pills');
+                    const leave = pill('', !keepValues, () => { keepValues = false; draw(); });
+                    leave.innerHTML = HVUI.svg('x');
+                    leave.setAttribute('aria-label', 'Do not keep the values');
+                    valueRow.appendChild(leave);
+                    valueRow.appendChild(pill(UNCATEGORIZED, keepValues, () => { keepValues = true; draw(); }));
+                    holder.appendChild(valueRow);
+                }
+                if (!askQuestions) return;
+                if (held.length) holder.appendChild(el('p', 'hv-caption', 'Questions'));
                 const row = el('div', 'hv-pills');
                 const none = pill('', target === null, () => { target = null; draw(); });
                 none.innerHTML = HVUI.svg('x');
@@ -613,6 +643,10 @@
             draw();
             box.appendChild(actions([textButton('Remove', () => {
                 const ok = change(pack => {
+                    if (keepValues && held.length) {
+                        const home = uncategorizedFor(pack, cat);
+                        held.forEach(v => saveValueFields(pack, v, v.name, v.definition, v.icon, home));
+                    }
                     if (target !== null) {
                         const first = effQuestions(target)[0];
                         questions.forEach(q => storeQuestion(pack, target, q));

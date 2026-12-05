@@ -274,6 +274,20 @@ check('a value a pack added has a data-URI icon with no raw markup', (u => u.sta
         again.HV.rankIdeologies({ fresh: [{ value: 'one', agree: 1 }] })[0].label === 'Solo');
     const movedOut = load(true, { ...base, values: { edit: { laissez_faire: { category: 'culture' } } }, categories: { remove: ['economics'] } });
     check('a value moved out of a removed category stays', run(movedOut, "HV.categoryOf.laissez_faire") === 'culture' && run(movedOut, "!('economics' in resultsMapping)"));
+    // what the editor writes when a category is removed and its values are kept in Uncategorized: a category is added,
+    // every value of the removed one is moved to it, and the removal is listed
+    const techIds = JSON.parse(run(plain, "JSON.stringify(Object.keys(resultsMapping.technology))"));
+    const keepPack = { ...base, categories: { add: { uncategorized: 'Uncategorized' }, remove: ['technology'] },
+        values: { edit: Object.fromEntries(techIds.map(id => [id, { category: 'uncategorized' }])) } };
+    const kept = load(true, keepPack);
+    check('values of a removed category kept in Uncategorized: they and their stances stay, the category is gone',
+        kept.HVPack.report.skipped.length === 0 && run(kept, "!categories.includes('technology') && categoryTitles.uncategorized === 'Uncategorized'") &&
+        techIds.every(id => run(kept, `HV.categoryOf['${id}']`) === 'uncategorized') &&
+        run(kept, "JSON.stringify(ideologyScores)") === run(plain, "JSON.stringify(ideologyScores)") && kept.HV.rankIdeologies({}).length === 266);
+    const restored = load(true, { ...keepPack, categories: { add: { uncategorized: 'Uncategorized' }, remove: [] } });
+    check('restoring that category brings it back empty and the values stay in Uncategorized',
+        restored.HVPack.report.skipped.length === 0 && run(restored, "categories.includes('technology') && Object.keys(resultsMapping.technology).length === 0") &&
+        techIds.every(id => run(restored, `HV.categoryOf['${id}']`) === 'uncategorized'));
 }
 // 6d. The question tree
 {
