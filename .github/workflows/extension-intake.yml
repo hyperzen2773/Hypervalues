@@ -46,7 +46,6 @@ jobs:
           git commit -m "List the extension ${EXT_ID} (issue #${ISSUE})"
           git push origin "$branch"
           url=$(gh pr create --title "List the extension ${EXT_ID}" --body "Sent in #${ISSUE}. Checked by the bot: valid. Listed as not reviewed." --base main --head "$branch")
-          if gh pr merge "$url" --squash --delete-branch; then echo "merged=true" >> "$GITHUB_OUTPUT"; else echo "merged=false" >> "$GITHUB_OUTPUT"; fi
       - name: Answer and label
         uses: actions/github-script@v7
         env:
