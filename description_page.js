@@ -183,9 +183,4 @@
                 document.getElementById('back-btn').innerText = 'Done';
             }
         }
-
-        function openIconSource() {
-            const sourceUrl = iconSources[itemId];
-            if (sourceUrl) window.open(sourceUrl, '_blank');
-        }
     

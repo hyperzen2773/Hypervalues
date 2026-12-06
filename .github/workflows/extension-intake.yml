@@ -14,10 +14,12 @@ jobs:
     if: contains(github.event.issue.labels.*.name, 'extension-submission')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: 20
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
       - name: Download and check the extension
         id: intake
         env:
@@ -30,8 +32,7 @@ jobs:
           echo "ok=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).ok")" >> "$GITHUB_OUTPUT"
           echo "listed=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).listed === true")" >> "$GITHUB_OUTPUT"
           echo "id=$(node -p "(JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP + '/result.json','utf8')).name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)")" >> "$GITHUB_OUTPUT"
-      - name: List it (a pull request that is merged at once)
-        id: merge
+      - name: Open a pull request that lists it
         if: steps.intake.outputs.listed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,16 +42,20 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           branch="extension/${EXT_ID}-${ISSUE}"
-          git checkout -b "$branch"
+          git checkout -B "$branch"
           git add registry.json
+          if git diff --cached --quiet; then echo 'Nothing to list.'; exit 0; fi
           git commit -m "List the extension ${EXT_ID} (issue #${ISSUE})"
-          git push origin "$branch"
-          url=$(gh pr create --title "List the extension ${EXT_ID}" --body "Sent in #${ISSUE}. Checked by the bot: valid. Listed as not reviewed." --base main --head "$branch")
+          # The token is used only here: the checkout keeps none, so the step that reads the sent file never had it.
+          # The branch belongs to the bot, so a second run (the issue was edited) may replace it.
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --title "List the extension ${EXT_ID}" --body "Sent in #${ISSUE}. Checked by the bot: valid. Listed as not reviewed." --base main --head "$branch"
+          fi
       - name: Answer and label
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CODE: ${{ steps.intake.outputs.code }}
-          MERGED: ${{ steps.merge.outputs.merged }}
           RESULT: ${{ runner.temp }}/result.json
         with:
           script: |
@@ -58,7 +63,7 @@ jobs:
             const result = JSON.parse(fs.readFileSync(process.env.RESULT, 'utf8'));
             const marker = '<!-- extension-intake-report -->';
             let report = result.report;
-            if (result.listed) report += process.env.MERGED === 'true' ? '\n\nThe list is updated.' : '\n\nThe change to the list is open as a pull request; a maintainer will merge it.';
+            if (result.listed) report += '\n\nThe change to the list is open as a pull request; a maintainer will merge it.';
             const body = `${marker}\n${report}`;
             const { owner, repo } = context.repo;
             const number = context.issue.number;
@@ -70,4 +75,4 @@ jobs:
             const other = result.ok ? 'invalid-extension' : 'valid-extension';
             await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: [wanted] });
             try { await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: other }); } catch (e) { /* it was not there */ }
-            if (result.ok && (process.env.MERGED === 'true' || !result.listed)) await github.rest.issues.update({ owner, repo, issue_number: number, state: 'closed', state_reason: 'completed' });
+            if (result.ok && !result.listed) await github.rest.issues.update({ owner, repo, issue_number: number, state: 'closed', state_reason: 'completed' });

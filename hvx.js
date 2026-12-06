@@ -4,7 +4,6 @@
 // them: the answers, the ranking and Custom Pages work as before.
 // An answer set looks like the one HV.loadAnswers() returns: { category: [{ value, agree }] }, agree from -1 to +1.
 const HVX = (function () {
-    const VERSION = 'v3.14.4';
     const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
     const labels = () => { const list = []; Object.keys(labelMapping).forEach(key => { if (!list.includes(labelMapping[key])) list.push(labelMapping[key]); }); return list; };
     const valueIds = () => Object.keys(HV.categoryOf);
@@ -347,7 +346,7 @@ const HVX = (function () {
     }
 
     return {
-        VERSION, labels, valueIds, row, score, isListed, flat, build, answeredCount, answersOf, explain, differences, decider, close, compare, build3,
+        labels, valueIds, row, score, isListed, flat, build, answeredCount, answersOf, explain, differences, decider, close, compare, build3,
         placeOf, radar, categoryFit, lensEnds, lensParts, tensions, loadLens, saveLens, lensOfIdeology, lensOfAnswers, hashOf, encode, decode, codeFrom, versions, keep, dropVersion,
         packs, snapshotPack, restorePack
     };
