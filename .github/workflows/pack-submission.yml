@@ -10,15 +10,18 @@ jobs:
     if: contains(github.event.issue.labels.*.name, 'pack-submission')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Get the core extension (the data the checks use)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
+      - name: Get the core extension (the data the checks use)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
           repository: hyperzen2773/hypervalues-core
           path: core
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Validate the pack
         id: validate
         env:
@@ -29,7 +32,7 @@ jobs:
           node tools/validate_submission.js "$RUNNER_TEMP/body.txt" > "$RUNNER_TEMP/report.md"
           echo "code=$?" >> "$GITHUB_OUTPUT"
       - name: Answer and label
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         env:
           CODE: ${{ steps.validate.outputs.code }}
           REPORT: ${{ runner.temp }}/report.md
