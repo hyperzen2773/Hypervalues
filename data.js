@@ -73,28 +73,23 @@ const HVData = (function () {
     // records: [{ url, meta, entries: [ { kind, data, code } ], failed }] in the order of the person's list; decided: the
     // person's decisions about conflicts. An entry is what one link holds (see link_items.js).
     const svgUri = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    function merge(records, decided) {
-        decided = decided || {};
-        const t = {
-            categories: [], categoryTitles: {}, resultsMapping: {}, ideologyGroups: {}, labelMapping: {},
-            labelColors: { 'No exact match': '#5C5C5C' }, descriptions: {}, ideologyScores: {}, iconSources: {},
-            valueIcons: {}, questionTree: {}, valueOrigin: {}, labelOrigin: {}, valueCodes: {}, labelCodes: {}, extensions: [], conflicts: [], warnings: []
-        };
-        const nameOf = record => (record.meta && record.meta.name) || record.url;
-        const of = (record, kind) => (record.entries || []).filter(e => e.kind === kind);
-        // the same link in two extensions is one item
+    const nameOf = record => (record.meta && record.meta.name) || record.url;
+    const entriesOf = (record, kind) => (record.entries || []).filter(e => e.kind === kind);
+    // what a link of another extension says about a value id (a value kept twice has a new id in the second extension)
+    const mapRef = (c, record, id) => (c.remap[record.url] && own(c.remap[record.url], id)) ? c.remap[record.url][id] : id;
+
+    // 1. the definitions of each value id and each ideology name, from every extension (the same link in two extensions is one item)
+    function collectDefinitions(c) {
         const seen = {};
         const firstUse = e => { const key = e.kind + ' ' + e.code; if (seen[key]) return false; seen[key] = true; return true; };
-
-        // 1. the definitions of each value id and each ideology name, from every extension
-        const defs = { value: {}, ideology: {} };
-        records.forEach(record => {
-            of(record, 'value').forEach(e => { if (firstUse(e)) (defs.value[e.data.id] = defs.value[e.data.id] || []).push({ record, code: e.code, data: e.data }); });
-            of(record, 'ideology').forEach(e => { if (firstUse(e)) (defs.ideology[e.data.name] = defs.ideology[e.data.name] || []).push({ record, code: e.code, data: e.data }); });
+        c.records.forEach(record => {
+            entriesOf(record, 'value').forEach(e => { if (firstUse(e)) (c.defs.value[e.data.id] = c.defs.value[e.data.id] || []).push({ record, code: e.code, data: e.data }); });
+            entriesOf(record, 'ideology').forEach(e => { if (firstUse(e)) (c.defs.ideology[e.data.name] = c.defs.ideology[e.data.name] || []).push({ record, code: e.code, data: e.data }); });
         });
-        // 2. what is kept of each: the winner, or all of them (the later ones renamed)
-        const remap = {};                       // extension url -> { old value id: new id }
-        const chosen = { value: [], ideology: [] };
+    }
+    // 2. what is kept of each: the winner, or all of them (the later ones renamed)
+    function decideConflicts(c) {
+        const { t, decided, chosen } = c;
         const decide = (kind, key, list, rename) => {
             const decision = decided[kind + ':' + key];
             if (list.length > 1) t.conflicts.push({ kind, key, decided: !!decision, decision: decision || null,
@@ -104,84 +99,90 @@ const HVData = (function () {
             else if (decision && decision.use) chosen[kind].push(list.find(x => x.record.url === decision.use) || list[0]);
             else chosen[kind].push(list[0]);
         };
-        Object.keys(defs.value).forEach(id => decide('value', id, defs.value[id], (x, n) => {
+        Object.keys(c.defs.value).forEach(id => decide('value', id, c.defs.value[id], (x, n) => {
             const newId = id + '~' + (n + 1);
-            (remap[x.record.url] = remap[x.record.url] || {})[id] = newId;
+            (c.remap[x.record.url] = c.remap[x.record.url] || {})[id] = newId;
             return newId;
         }));
-        Object.keys(defs.ideology).forEach(name => decide('ideology', name, defs.ideology[name], x => name + ' (' + nameOf(x.record) + ')'));
-        const mapRef = (record, id) => (remap[record.url] && own(remap[record.url], id)) ? remap[record.url][id] : id;
-        // the chosen ones, in the order of the extensions and of their lines
-        const ordered = kind => {
-            const out = [];
-            records.forEach(record => of(record, kind).forEach(e => { const pick = chosen[kind].find(x => x.code === e.code && x.record === record); if (pick && !out.includes(pick)) out.push(pick); }));
-            chosen[kind].forEach(x => { if (!out.includes(x)) out.push(x); });
-            return out;
-        };
-
-        // 3. categories
-        records.forEach(record => of(record, 'category').forEach(e => {
+        Object.keys(c.defs.ideology).forEach(name => decide('ideology', name, c.defs.ideology[name], x => name + ' (' + nameOf(x.record) + ')'));
+    }
+    // the chosen ones, in the order of the extensions and of their lines
+    function orderedChosen(c, kind) {
+        const out = [];
+        c.records.forEach(record => entriesOf(record, kind).forEach(e => { const pick = c.chosen[kind].find(x => x.code === e.code && x.record === record); if (pick && !out.includes(pick)) out.push(pick); }));
+        c.chosen[kind].forEach(x => { if (!out.includes(x)) out.push(x); });
+        return out;
+    }
+    // 3. categories
+    function addCategories({ t, records }) {
+        records.forEach(record => entriesOf(record, 'category').forEach(e => {
             if (!t.categories.includes(e.data.id)) { t.categories.push(e.data.id); t.categoryTitles[e.data.id] = e.data.title; t.resultsMapping[e.data.id] = {}; }
         }));
-        // 4. values, and their pictures
-        const valueIds = new Set();
-        const counts = {};
-        ordered('value').forEach(x => {
+    }
+    // 4. values, and their pictures
+    function addValues(c) {
+        const { t } = c;
+        orderedChosen(c, 'value').forEach(x => {
             const d = x.data;
             if (!own(t.resultsMapping, d.category)) { t.warnings.push('The value "' + d.id + '" is in the category "' + d.category + '", which no chosen extension has.'); return; }
             const gid = x.renamedTo || d.id;
-            valueIds.add(gid);
+            c.valueIds.add(gid);
             t.valueOrigin[gid] = x.record.url;
             t.valueCodes[gid] = x.code;
             t.resultsMapping[d.category][gid] = x.renamedTo ? d.name + ' (' + nameOf(x.record) + ')' : d.name;
             if (typeof d.definition === 'string') t.descriptions[gid] = d.definition;
             if (typeof d.source === 'string') t.iconSources[gid] = d.source;
-            const picture = of(x.record, 'icon').find(e => e.data.value === d.id);
+            const picture = entriesOf(x.record, 'icon').find(e => e.data.value === d.id);
             if (picture) t.valueIcons[gid] = svgUri(picture.data.svg);
-            counts[x.record.url] = (counts[x.record.url] || 0) + 1;
+            c.counts[x.record.url] = (c.counts[x.record.url] || 0) + 1;
         });
-        // 5. ideologies, and the stances that other links change
-        const labelOf = new Map();
-        const stances = new Map();                        // label -> Map(value id -> score)
-        const icounts = {};
-        const ideologies = ordered('ideology');
-        ideologies.forEach(x => {
+    }
+    // 5. ideologies, and the stances that other links change
+    function addIdeologies(c) {
+        const { t } = c;
+        c.ideologies = orderedChosen(c, 'ideology');
+        c.ideologies.forEach(x => {
             const d = x.data;
             const label = x.renamedTo || d.name;
-            labelOf.set(x, label);
+            c.labelOf.set(x, label);
             t.labelOrigin[label] = x.record.url;
             t.labelCodes[label] = x.code;
-            const keys = Array.isArray(d.keys) && d.keys.length ? d.keys.map(key => key.split('|').map(part => mapRef(x.record, part)).join('|')) : ['custom:' + label];
+            const keys = Array.isArray(d.keys) && d.keys.length ? d.keys.map(key => key.split('|').map(part => mapRef(c, x.record, part)).join('|')) : ['custom:' + label];
             keys.forEach(key => { let k = key; while (own(t.labelMapping, k)) k += '+'; t.labelMapping[k] = label; });
             t.labelColors[label] = d.color;
             t.descriptions[label] = d.definition || '';
             const m = new Map();
-            Object.keys(d.stances || {}).forEach(id => m.set(mapRef(x.record, id), d.stances[id]));
-            stances.set(label, m);
-            icounts[x.record.url] = (icounts[x.record.url] || 0) + 1;
+            Object.keys(d.stances || {}).forEach(id => m.set(mapRef(c, x.record, id), d.stances[id]));
+            c.stances.set(label, m);
+            c.icounts[x.record.url] = (c.icounts[x.record.url] || 0) + 1;
         });
-        // a link of kind "stance" changes one stance of an ideology (by its name) in the extension it is in
-        records.forEach(record => of(record, 'stance').forEach(e => {
+    }
+    // a link of kind "stance" changes one stance of an ideology (by its name) in the extension it is in
+    function applyStanceLinks(c) {
+        const { ideologies } = c;
+        c.records.forEach(record => entriesOf(record, 'stance').forEach(e => {
             const target = ideologies.find(x => x.data.name === e.data.ideology && (x.record === record || !ideologies.some(y => y.record === record && y.data.name === e.data.ideology)));
             if (!target) return;
-            const m = stances.get(labelOf.get(target));
-            const id = mapRef(record, e.data.value);
+            const m = c.stances.get(c.labelOf.get(target));
+            const id = mapRef(c, record, e.data.value);
             if (e.data.score === 0) m.delete(id); else m.set(id, e.data.score);
         }));
         const stanceText = value => String(value).replace(/^(-?)0\./, '$1.');
-        stances.forEach((m, label) => {
-            t.ideologyScores[label] = Array.from(m.entries()).filter(([id, n]) => valueIds.has(id) && typeof n === 'number' && n !== 0).map(([id, n]) => id + ':' + stanceText(n)).join('|');
+        c.stances.forEach((m, label) => {
+            c.t.ideologyScores[label] = Array.from(m.entries()).filter(([id, n]) => c.valueIds.has(id) && typeof n === 'number' && n !== 0).map(([id, n]) => id + ':' + stanceText(n)).join('|');
         });
-        // groups: the order of the lines, then what a link of kind "order" says
+    }
+    // groups: the order of the lines, then what a link of kind "order" says
+    function orderGroups(c) {
         const groupMembers = {};
         const groupNames = [];
-        ideologies.forEach(x => {
+        c.ideologies.forEach(x => {
             const g = x.data.group || 'Other';
             if (!groupMembers[g]) { groupMembers[g] = []; groupNames.push(g); }
             groupMembers[g].push(x);
         });
         const orders = [];
-        records.forEach(record => of(record, 'order').forEach(e => orders.push(e.data)));
+        c.records.forEach(record => entriesOf(record, 'order').forEach(e => orders.push(e.data)));
         const groupOrder = [];
         orders.forEach(o => o.groups.forEach(g => { if (groupNames.includes(g.name) && !groupOrder.includes(g.name)) groupOrder.push(g.name); }));
         groupOrder.concat(groupNames.filter(g => !groupOrder.includes(g))).forEach(g => {
@@ -191,38 +192,49 @@ const HVData = (function () {
             const sorted = [];
             wanted.forEach(n => members.forEach(m => { if (m.data.name === n && !sorted.includes(m)) sorted.push(m); }));
             members.forEach(m => { if (!sorted.includes(m)) sorted.push(m); });
-            t.ideologyGroups[g] = sorted.map(m => labelOf.get(m));
+            c.t.ideologyGroups[g] = sorted.map(m => c.labelOf.get(m));
         });
-        // 6. texts: of a value, an ideology, or another name
-        records.forEach(record => of(record, 'description').forEach(e => { t.descriptions[e.data.name] = e.data.text; }));
-        // 7. questions: the links of each category, in order; more than one set gets a first question that asks which to answer
+    }
+    // 6. texts: of a value, an ideology, or another name
+    function addDescriptions({ t, records }) {
+        records.forEach(record => entriesOf(record, 'description').forEach(e => { t.descriptions[e.data.name] = e.data.text; }));
+    }
+    // 7. questions: the links of each category, in order; more than one set gets a first question that asks which to answer
+    function questionSets(c) {
         const trees = {};
-        records.forEach(record => {
+        c.records.forEach(record => {
             const perCat = {};
             (record.entries || []).forEach(e => {
                 if (e.kind === 'questions') (perCat[e.data.category] = perCat[e.data.category] || []).push(...e.data.questions);
                 if (e.kind === 'question') (perCat[e.data.category] = perCat[e.data.category] || []).push(e.data.question);
             });
-            Object.keys(perCat).forEach(cat => { if (own(t.resultsMapping, cat) && perCat[cat].length) (trees[cat] = trees[cat] || []).push({ record, nodes: perCat[cat] }); });
+            Object.keys(perCat).forEach(cat => { if (own(c.t.resultsMapping, cat) && perCat[cat].length) (trees[cat] = trees[cat] || []).push({ record, nodes: perCat[cat] }); });
         });
+        return trees;
+    }
+    // the questions of one extension for a category, with ids that no value and no other question has
+    function renamedNodes(c, set, used) {
+        const rename = {};
+        const isQuestion = q => Array.isArray(q.options);
+        set.nodes.forEach(q => {
+            if (!isQuestion(q)) return;
+            let id = q.id, n = 2;
+            while (used.has(id)) id = q.id + '~' + n++;
+            used.add(id);
+            rename[q.id] = id;
+        });
+        const nodes = set.nodes.map(q => {
+            if (!isQuestion(q)) return { id: mapRef(c, set.record, q.id) };
+            return Object.assign({}, q, { id: rename[q.id], options: q.options.map(o => Object.assign({}, o, { next: own(rename, o.next) ? rename[o.next] : mapRef(c, set.record, o.next) })) });
+        });
+        return { name: nameOf(set.record), nodes };
+    }
+    function buildQuestionTrees(c) {
+        const { t, valueIds } = c;
+        const trees = questionSets(c);
         Object.keys(trees).forEach(cat => {
             const used = new Set(valueIds);
-            const sets = trees[cat].map(set => {
-                const rename = {};
-                const isQuestion = q => Array.isArray(q.options);
-                set.nodes.forEach(q => {
-                    if (!isQuestion(q)) return;
-                    let id = q.id, n = 2;
-                    while (used.has(id)) id = q.id + '~' + n++;
-                    used.add(id);
-                    rename[q.id] = id;
-                });
-                const nodes = set.nodes.map(q => {
-                    if (!isQuestion(q)) return { id: mapRef(set.record, q.id) };
-                    return Object.assign({}, q, { id: rename[q.id], options: q.options.map(o => Object.assign({}, o, { next: own(rename, o.next) ? rename[o.next] : mapRef(set.record, o.next) })) });
-                });
-                return { name: nameOf(set.record), nodes };
-            });
+            const sets = trees[cat].map(set => renamedNodes(c, set, used));
             let list;
             if (sets.length === 1) list = sets[0].nodes.slice();
             else list = [{ id: 'choose_set_' + cat, text: 'Which questions do you want to answer?', options: sets.map(s => ({ text: s.name, next: s.nodes[0].id })) }].concat(...sets.map(s => s.nodes));
@@ -231,13 +243,41 @@ const HVData = (function () {
             list.forEach(q => (q.options || []).forEach(o => { if (!ids.has(o.next) && valueIds.has(o.next)) { ids.add(o.next); leaves.push({ id: o.next }); } }));
             t.questionTree[cat] = list.filter(q => !(q.options === undefined && !valueIds.has(q.id))).concat(leaves);
         });
-        // the list of extensions
-        records.forEach(record => {
+    }
+    // the list of extensions
+    function listExtensions(c) {
+        c.records.forEach(record => {
             const m = record.meta || {};
-            t.extensions.push({ url: record.url, name: m.name || record.url, description: m.description || '', author: m.author || '', license: m.license || '', homepage: m.homepage || '',
-                values: counts[record.url] || 0, ideologies: icounts[record.url] || 0, failed: (record.failed || []).length, local: /^local:/.test(record.url) });
+            c.t.extensions.push({ url: record.url, name: m.name || record.url, description: m.description || '', author: m.author || '', license: m.license || '', homepage: m.homepage || '',
+                values: c.counts[record.url] || 0, ideologies: c.icounts[record.url] || 0, failed: (record.failed || []).length, local: /^local:/.test(record.url) });
         });
-        return t;
+    }
+
+    function merge(records, decided) {
+        const c = {
+            records, decided: decided || {},
+            t: {
+                categories: [], categoryTitles: {}, resultsMapping: {}, ideologyGroups: {}, labelMapping: {},
+                labelColors: { 'No exact match': '#5C5C5C' }, descriptions: {}, ideologyScores: {}, iconSources: {},
+                valueIcons: {}, questionTree: {}, valueOrigin: {}, labelOrigin: {}, valueCodes: {}, labelCodes: {}, extensions: [], conflicts: [], warnings: []
+            },
+            defs: { value: {}, ideology: {} },
+            remap: {},                         // extension url -> { old value id: new id }
+            chosen: { value: [], ideology: [] },
+            valueIds: new Set(), counts: {},   // the ids of the values kept; how many of them each extension gave
+            ideologies: [], labelOf: new Map(), stances: new Map(), icounts: {}   // stances: label -> Map(value id -> score)
+        };
+        collectDefinitions(c);
+        decideConflicts(c);
+        addCategories(c);
+        addValues(c);
+        addIdeologies(c);
+        applyStanceLinks(c);
+        orderGroups(c);
+        addDescriptions(c);
+        buildQuestionTrees(c);
+        listExtensions(c);
+        return c.t;
     }
 
     // ---- the tables the scripts use: the same objects for ever, filled when the data is there

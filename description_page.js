@@ -8,6 +8,10 @@
         const iconEl = document.getElementById('ideology-icon');
         const sourceBtn = document.getElementById('icon-source-btn');
         const originalSign = document.getElementById('original-work-sign');
+        // the tables of data.js are plain objects: an id such as "constructor" must not find what every object has
+        const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+        const lookup = (table, key) => (own(table, key) ? table[key] : undefined);
+        const describe = id => lookup(descriptions, id) || "Description coming soon!";
 
         if (!itemId) {
             titleEl.innerText = "NOT FOUND";
@@ -20,17 +24,15 @@
             iconEl.style.display = 'none';
             sourceBtn.style.display = 'none';
             originalSign.style.display = 'none';
-            descEl.innerText = descriptions[itemId] || "Description coming soon!";
+            descEl.innerText = describe(itemId);
             buildViewer(itemId);
         } else {
-            const prettyName = (resultsMapping[category] && resultsMapping[category][itemId])
-                                ? resultsMapping[category][itemId]
-                                : itemId.replace(/_/g, ' ');
+            const prettyName = lookup(lookup(resultsMapping, category) || {}, itemId) || itemId.replace(/_/g, ' ');
 
             titleEl.innerText = prettyName.toUpperCase();
             iconEl.src = HVPack.iconUrl(category, itemId);
             iconEl.onerror = () => { iconEl.style.display = 'none'; };
-            descEl.innerText = descriptions[itemId] || "Description coming soon!";
+            descEl.innerText = describe(itemId);
 
             if (HVPack.isCustomValue(itemId)) {
                 sourceBtn.style.display = 'none';
@@ -40,11 +42,11 @@
                 sourceBtn.style.display = 'none';
                 originalSign.innerText = 'Custom icon';
                 originalSign.style.display = 'block';
-            } else if (iconSources[itemId] === "ai") {
+            } else if (lookup(iconSources, itemId) === "ai") {
                 sourceBtn.style.display = 'none';
                 originalSign.innerText = 'AI-generated icon';
                 originalSign.style.display = 'block';
-            } else if (iconSources[itemId] && iconSources[itemId] !== "") {
+            } else if (lookup(iconSources, itemId)) {
                 sourceBtn.style.display = 'block';
                 originalSign.style.display = 'none';
             } else {
@@ -57,8 +59,8 @@
 
         // The link of this item: it holds the item inside itself (link.html shows it, and adds it to "My links")
         (function () {
-            const code = itemId ? (type === 'ideology' ? labelCodes[itemId] : valueCodes[itemId]) : null;
-            const origin = itemId ? (type === 'ideology' ? labelOrigin[itemId] : valueOrigin[itemId]) : null;
+            const code = itemId ? (type === 'ideology' ? lookup(labelCodes, itemId) : lookup(valueCodes, itemId)) : null;
+            const origin = itemId ? (type === 'ideology' ? lookup(labelOrigin, itemId) : lookup(valueOrigin, itemId)) : null;
             const extension = HV_EXTENSIONS.find(item => item.url === origin);
             if (code) {
                 const button = document.getElementById('copy-link-btn');

@@ -79,53 +79,66 @@ const HV = (function () {
         } catch (e) { return []; }
     }
 
+    // In custom mode: an answer goes with its value to the category it is in now; an answer for a value that is not there is
+    // kept apart (hidden), and one kept for a value that is back comes back. Returns { placed, hidden } and changes nothing.
+    function placeCustomAnswers(answers) {
+        const placed = {};
+        const answered = new Set();
+        const hidden = [];
+        Object.keys(answers).forEach(cat => {
+            if (!Array.isArray(answers[cat])) return;
+            answers[cat].forEach(item => {
+                if (!item) return;
+                const home = categoryOf[item.value];
+                if (home) { (placed[home] = placed[home] || []).push(item); answered.add(item.value); }
+                else if (typeof item.value === 'string') hidden.push(item);
+            });
+        });
+        readHidden().forEach(item => {             // an answer kept for a value that is back
+            const home = categoryOf[item.value];
+            if (home) {
+                if (!answered.has(item.value)) { (placed[home] = placed[home] || []).push(item); answered.add(item.value); }
+            } else if (!hidden.some(other => other.value === item.value)) {
+                hidden.push(item);
+            }
+        });
+        return { placed, hidden };
+    }
+    // Keeps what placeCustomAnswers made, so that the next page starts from it (only if it is not what is kept already)
+    function keepCustomAnswers({ placed, hidden }) {
+        try {
+            const stored = localStorage.getItem(HIDDEN_KEY);
+            const text = JSON.stringify(hidden);
+            if (hidden.length ? stored !== text : stored !== null) {
+                if (hidden.length) localStorage.setItem(HIDDEN_KEY, text); else localStorage.removeItem(HIDDEN_KEY);
+            }
+            const now = JSON.stringify(placed);
+            if (localStorage.getItem(ANSWERS_KEY) !== now) localStorage.setItem(ANSWERS_KEY, now);
+        } catch (e) { /* storage is not available */ }
+    }
+    // The answers of an older version: one value for each category
+    function oldAnswers() {
+        let old = {};
+        try { old = JSON.parse(localStorage.getItem('quizResults') || '{}') || {}; } catch (e) { old = {}; }
+        const answers = {};
+        Object.keys(old).forEach(cat => {
+            if (old[cat]) answers[cat] = [{ value: old[cat], agree: 1 }];
+        });
+        return answers;
+    }
+
+    // Reads the answers. In custom mode it also keeps them in the order placeCustomAnswers made (that is the one thing it writes).
     function loadAnswers() {
         let answers = null;
         try { answers = JSON.parse(localStorage.getItem(ANSWERS_KEY) || 'null'); } catch (e) { answers = null; }
-        if (answers && typeof answers === 'object') {
-            if (inCustomMode) {                            // an answer goes with its value to the category it is in now
-                const placed = {};
-                const answered = new Set();
-                const hidden = [];
-                Object.keys(answers).forEach(cat => {
-                    if (!Array.isArray(answers[cat])) return;
-                    answers[cat].forEach(item => {
-                        if (!item) return;
-                        const home = categoryOf[item.value];
-                        if (home) { (placed[home] = placed[home] || []).push(item); answered.add(item.value); }
-                        else if (typeof item.value === 'string') hidden.push(item);
-                    });
-                });
-                readHidden().forEach(item => {             // an answer kept for a value that is back
-                    const home = categoryOf[item.value];
-                    if (home) {
-                        if (!answered.has(item.value)) { (placed[home] = placed[home] || []).push(item); answered.add(item.value); }
-                    } else if (!hidden.some(other => other.value === item.value)) {
-                        hidden.push(item);
-                    }
-                });
-                try {
-                    const stored = localStorage.getItem(HIDDEN_KEY);
-                    const text = JSON.stringify(hidden);
-                    if (hidden.length ? stored !== text : stored !== null) {
-                        if (hidden.length) localStorage.setItem(HIDDEN_KEY, text); else localStorage.removeItem(HIDDEN_KEY);
-                    }
-                    const now = JSON.stringify(placed);
-                    if (localStorage.getItem(ANSWERS_KEY) !== now) localStorage.setItem(ANSWERS_KEY, now);
-                } catch (e) { /* storage is not available */ }
-                answers = placed;
-            }
-            Object.keys(answers).forEach(cat => {          // a category without values counts as not touched
-                if (!Array.isArray(answers[cat]) || !answers[cat].length) delete answers[cat];
-            });
-            return answers;
+        if (!answers || typeof answers !== 'object') return inCustomMode ? {} : oldAnswers();
+        if (inCustomMode) {
+            const kept = placeCustomAnswers(answers);
+            keepCustomAnswers(kept);
+            answers = kept.placed;
         }
-        if (inCustomMode) return {};
-        let old = {};
-        try { old = JSON.parse(localStorage.getItem('quizResults') || '{}') || {}; } catch (e) { old = {}; }
-        answers = {};
-        Object.keys(old).forEach(cat => {
-            if (old[cat]) answers[cat] = [{ value: old[cat], agree: 1 }];
+        Object.keys(answers).forEach(cat => {          // a category without values counts as not touched
+            if (!Array.isArray(answers[cat]) || !answers[cat].length) delete answers[cat];
         });
         return answers;
     }
@@ -164,9 +177,6 @@ const HV = (function () {
         return (rounded > 0 ? '+' : (rounded < 0 ? '\u2212' : '')) + Math.abs(rounded).toFixed(2);
     }
 
-    // Score of one value of an ideology against your answer for it, from -1 to +1 (0 if you did not add it):
-    // your agreement times the ideology's stance, so matching a value it matches or opposing one it opposes is
-    // positive and the other two cases are negative
     // A probability (0 to 1) as text with one decimal, never 0% or 100% unless it is exactly so
     function percent(probability) {
         const value = Math.max(0, Math.min(1, Number(probability) || 0)) * 100;
@@ -174,6 +184,9 @@ const HV = (function () {
         if (value > 99.9) return '>99.9%';
         return value.toFixed(1) + '%';
     }
+    // Score of one value of an ideology against your answer for it, from -1 to +1 (0 if you did not add it):
+    // your agreement times the ideology's stance, so matching a value it matches or opposing one it opposes is
+    // positive and the other two cases are negative
     function valueScore(reqVal, answers, stance) {
         const list = answers[categoryOf[reqVal]];
         const entry = list && list.find(item => item.value === reqVal);
@@ -193,7 +206,6 @@ const HV = (function () {
         return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
     }
 
-    // The values an ideology mentions, by category: { category: [{ value, stance }] }, strongest stance first
     // How many of the next closest ideologies the results page and the downloaded pictures show
     const CLOSEST_COUNT = 3;
 
@@ -222,6 +234,7 @@ const HV = (function () {
         });
         return order;
     }
+    // The values an ideology mentions, by category: { category: [{ value, stance }] }, strongest stance first
     function stancesByCategory(label) {
         const byCategory = {};
         const stances = stancesOf[label] || {};
