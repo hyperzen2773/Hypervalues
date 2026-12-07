@@ -8,12 +8,10 @@
     const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
     const clone = x => JSON.parse(JSON.stringify(x));
     const round2 = n => Math.round(n * 100) / 100;
-    const fmt = n => { const r = round2(n); return (r > 0 ? '+' : (r < 0 ? '\u2212' : '')) + Math.abs(r).toFixed(2); };
 
 
     let draft = HVPack.storedPack() || HVPack.emptyPack('My pack');
     let baseTree = null;          // the questions of the chosen extensions as the site has them (read once)
-    let baseTreeFailed = false;
 
     const tabsHolder = document.getElementById('editor-tabs');
     const body = document.getElementById('editor-body');
@@ -1296,5 +1294,5 @@
         }
     }
     render();
-    HVPack.fetchBaseTree().then(tree => { baseTree = tree; if (view.tab === 'questions' && !view.open) render(); }, () => { baseTreeFailed = true; say('The questions could not be loaded.', true); });
+    HVPack.fetchBaseTree().then(tree => { baseTree = tree; if (view.tab === 'questions' && !view.open) render(); }, () => { say('The questions could not be loaded.', true); });
 })();

@@ -139,6 +139,70 @@ const HVPack = (function () {
         return kept.join(';');
     }
 
+    // A comment, an instruction (<?xml ... ?>) or a declaration (<!DOCTYPE ...>) at i: { next } (where the markup goes on)
+    // or { error }; null if what is at i is not one of them
+    function skipMarkup(text, i) {
+        const notWellFormed = { error: 'The SVG is not well formed.' };
+        if (text.startsWith('<!--', i)) { const end = text.indexOf('-->', i + 4); return end < 0 ? notWellFormed : { next: end + 3 }; }
+        if (text.startsWith('<?', i)) { const end = text.indexOf('?>', i + 2); return end < 0 ? notWellFormed : { next: end + 2 }; }
+        if (text.startsWith('<!', i)) {
+            const end = text.indexOf('>', i);
+            return end < 0 || text.slice(i, end).includes('[') ? { error: 'The SVG has a declaration that is not supported.' } : { next: end + 1 };
+        }
+        return null;
+    }
+
+    // The attributes of one element that are allowed: { kept: [ 'name="value"' ], dropped, box, width, height } (the last three
+    // are those of the root, which are made again by rootAttributes)
+    function cleanAttributes(name, found, isRoot) {
+        const seen = new Set();
+        const result = { kept: [], dropped: 0, box: null, width: null, height: null };
+        found.forEach(([original, raw]) => {
+            if (original === 'xmlns' || original.startsWith('xmlns:')) return;
+            const attr = original === 'xlink:href' ? 'href' : original;
+            const value = raw.replace(/\s+/g, ' ').trim();
+            if (seen.has(attr)) return;
+            seen.add(attr);
+            if (/[&<>"'\\\u0000-\u001f\u007f]/.test(value)) { result.dropped++; return; }
+            if (attr === 'style') {
+                const style = cleanStyle(value);
+                if (style) result.kept.push('style="' + style + '"'); else result.dropped++;
+                return;
+            }
+            if (attr === 'href' && name !== 'linearGradient' && name !== 'radialGradient') { result.dropped++; return; }
+            if (!has(SVG_ATTRS, attr) || !SVG_ATTRS[attr](value)) { result.dropped++; return; }
+            if (isRoot && attr === 'viewBox') { result.box = value; return; }
+            if (isRoot && (attr === 'width' || attr === 'height')) { if (attr === 'width') result.width = value; else result.height = value; return; }
+            result.kept.push(attr + '="' + value + '"');
+        });
+        return result;
+    }
+
+    // The attributes of the root: its own namespace, the viewBox (made from the size if it has none) and the size, if it is
+    // reasonable. Returns { kept } or { error }
+    function rootAttributes({ kept, box, width, height }) {
+        const pixels = v => (v !== null && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:px)?$/.test(v) ? parseFloat(v) : null);
+        if (box === null && pixels(width) > 0 && pixels(height) > 0) box = '0 0 ' + pixels(width) + ' ' + pixels(height);
+        if (box === null) return { error: 'The SVG needs a viewBox (or a width and a height).' };
+        const sizes = [];
+        if (pixels(width) > 0 && pixels(width) <= 10000) sizes.push('width="' + pixels(width) + '"');
+        if (pixels(height) > 0 && pixels(height) <= 10000) sizes.push('height="' + pixels(height) + '"');
+        return { kept: ['xmlns="http://www.w3.org/2000/svg"', 'viewBox="' + box + '"', ...sizes, ...kept] };
+    }
+
+    // The elements that used a filter that was dropped go on without it (they would otherwise be drawn as if the filter had
+    // nothing to show, which can make them disappear)
+    function withoutBrokenFilters(svg, brokenFilters) {
+        svg = svg.replace(/ filter="url\(#([^)"]*)\)"/g, (all, id) => (brokenFilters.has(id) ? '' : all));
+        return svg.replace(/ style="([^"]*)"/g, (all, style) => {
+            const left = style.split(';').filter(part => {
+                const m = /^filter:url\(#([^)]*)\)$/.exec(part);
+                return !(m && brokenFilters.has(m[1]));
+            });
+            return left.length ? ' style="' + left.join(';') + '"' : '';
+        });
+    }
+
     // Returns { svg, dropped } (svg is the clean markup) or { svg: null, error }
     function cleanSvg(text) {
         const fail = error => ({ svg: null, error });
@@ -156,20 +220,11 @@ const HVPack = (function () {
             const lt = text.indexOf('<', i);
             if (lt < 0) break;
             i = lt;
-            if (text.startsWith('<!--', i)) {
-                const end = text.indexOf('-->', i + 4);
-                if (end < 0) return fail('The SVG is not well formed.');
-                i = end + 3; continue;
-            }
-            if (text.startsWith('<?', i)) {
-                const end = text.indexOf('?>', i + 2);
-                if (end < 0) return fail('The SVG is not well formed.');
-                i = end + 2; continue;
-            }
-            if (text.startsWith('<!', i)) {
-                const end = text.indexOf('>', i);
-                if (end < 0 || text.slice(i, end).includes('[')) return fail('The SVG has a declaration that is not supported.');
-                i = end + 1; continue;
+            const markup = skipMarkup(text, i);
+            if (markup) {
+                if (markup.error) return fail(markup.error);
+                i = markup.next;
+                continue;
             }
             if (text[i + 1] === '/') {
                 closeTag.lastIndex = i;
@@ -219,35 +274,13 @@ const HVPack = (function () {
                 continue;
             }
 
-            const seen = new Set();
-            const kept = [];
-            let box = null, width = null, height = null;
-            found.forEach(([original, raw]) => {
-                if (original === 'xmlns' || original.startsWith('xmlns:')) return;
-                let attr = original === 'xlink:href' ? 'href' : original;
-                const value = raw.replace(/\s+/g, ' ').trim();
-                if (seen.has(attr)) return;
-                seen.add(attr);
-                if (/[&<>"'\\\u0000-\u001f\u007f]/.test(value)) { dropped++; return; }
-                if (attr === 'style') {
-                    const style = cleanStyle(value);
-                    if (style) kept.push('style="' + style + '"'); else dropped++;
-                    return;
-                }
-                if (attr === 'href' && name !== 'linearGradient' && name !== 'radialGradient') { dropped++; return; }
-                if (!has(SVG_ATTRS, attr) || !SVG_ATTRS[attr](value)) { dropped++; return; }
-                if (isRoot && attr === 'viewBox') { box = value; return; }
-                if (isRoot && (attr === 'width' || attr === 'height')) { if (attr === 'width') width = value; else height = value; return; }
-                kept.push(attr + '="' + value + '"');
-            });
+            const attributes = cleanAttributes(name, found, isRoot);
+            dropped += attributes.dropped;
+            let kept = attributes.kept;
             if (isRoot) {
-                const pixels = v => (v !== null && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:px)?$/.test(v) ? parseFloat(v) : null);
-                if (box === null && pixels(width) > 0 && pixels(height) > 0) box = '0 0 ' + pixels(width) + ' ' + pixels(height);
-                if (box === null) return fail('The SVG needs a viewBox (or a width and a height).');
-                const sizes = [];
-                if (pixels(width) > 0 && pixels(width) <= 10000) sizes.push('width="' + pixels(width) + '"');
-                if (pixels(height) > 0 && pixels(height) <= 10000) sizes.push('height="' + pixels(height) + '"');
-                kept.unshift('xmlns="http://www.w3.org/2000/svg"', 'viewBox="' + box + '"', ...sizes);
+                const root = rootAttributes(attributes);
+                if (root.error) return fail(root.error);
+                kept = root.kept;
             }
             if (parent && parent.kept && parent.name === 'filter') parent.children++;
             const idAttribute = kept.find(a => a.startsWith('id="'));
@@ -262,20 +295,8 @@ const HVPack = (function () {
             if (!selfClosing) stack.push(name === 'filter' ? { name, kept: true, outIndex, id: filterId, children: 0, broken: false } : { name, kept: true });
         }
         if (stack.length || !rootDone) return fail(rootDone ? 'The SVG is not well formed.' : 'This is not an SVG.');
-        let svg = out.join('');
-        // The elements that used a filter that was dropped go on without it (they would otherwise be drawn as if the
-        // filter had nothing to show, which can make them disappear)
-        if (brokenFilters.size) {
-            svg = svg.replace(/ filter="url\(#([^)"]*)\)"/g, (all, id) => (brokenFilters.has(id) ? '' : all));
-            svg = svg.replace(/ style="([^"]*)"/g, (all, style) => {
-                const left = style.split(';').filter(part => {
-                    const m = /^filter:url\(#([^)]*)\)$/.exec(part);
-                    return !(m && brokenFilters.has(m[1]));
-                });
-                return left.length ? ' style="' + left.join(';') + '"' : '';
-            });
-        }
-        return { svg, dropped };
+        const svg = out.join('');
+        return { svg: brokenFilters.size ? withoutBrokenFilters(svg, brokenFilters) : svg, dropped };
     }
     const svgUri = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 
@@ -462,72 +483,79 @@ const HVPack = (function () {
     }
     const formatScores = scores => Array.from(scores, ([id, n]) => id + ':' + n).join('|');
 
-    function apply(pack) {
-        const skipped = [];
-        const skip = message => { skipped.push(message); };
-        // Deleting something in the editor only adds its id to a list of removals; nothing else in the pack is changed or
-        // deleted, so everything that still names it (a stance, an edit, an answer that leads to it) stays in the pack
-        // and is ignored here without a warning, and restoring it brings all of it back.
-        const removedValues = new Set(pack.values.remove);
-        const removedLabels = new Set(pack.ideologies.remove);
-        const goneValues = new Set();
-        const categoryOfValue = id => Object.keys(resultsMapping).find(cat => has(resultsMapping[cat], id)) || null;
-        const labelSet = () => new Set(Object.keys(labelMapping).map(key => labelMapping[key]));
-        const cleanGroups = () => Object.keys(ideologyGroups).forEach(g => { if (!ideologyGroups[g].length) delete ideologyGroups[g]; });
-        const takeOutOfGroups = label => Object.keys(ideologyGroups).forEach(g => {
-            ideologyGroups[g] = ideologyGroups[g].filter(name => name !== label);
+    // The tables of data.js, looked at and changed by apply (they are the globals of data.js)
+    const categoryOfValue = id => Object.keys(resultsMapping).find(cat => has(resultsMapping[cat], id)) || null;
+    const labelSet = () => new Set(Object.keys(labelMapping).map(key => labelMapping[key]));
+    const cleanGroups = () => Object.keys(ideologyGroups).forEach(g => { if (!ideologyGroups[g].length) delete ideologyGroups[g]; });
+    const takeOutOfGroups = label => Object.keys(ideologyGroups).forEach(g => {
+        ideologyGroups[g] = ideologyGroups[g].filter(name => name !== label);
+    });
+    // A key of labelMapping that names nothing (the model reads the stances from ideologyScores); never one in use
+    function customKey(label) {
+        let key = 'custom:' + label;
+        while (has(labelMapping, key)) key += '+';
+        return key;
+    }
+    // The label keeps its place in the list, but its old value sets (which the model uses when an ideology has
+    // no stances at all) are replaced by a key that names nothing
+    function neutralizeOldKeys(label) {
+        const next = [];
+        let done = false;
+        Object.keys(labelMapping).forEach(key => {
+            if (labelMapping[key] !== label) next.push([key, labelMapping[key]]);
+            else if (!done) { next.push([null, label]); done = true; }
         });
-        // A key of labelMapping that names nothing (the model reads the stances from ideologyScores); never one in use
-        function customKey(label) {
-            let key = 'custom:' + label;
-            while (has(labelMapping, key)) key += '+';
-            return key;
-        }
-        // The label keeps its place in the list, but its old value sets (which the model uses when an ideology has
-        // no stances at all) are replaced by a key that names nothing
-        function neutralizeOldKeys(label) {
-            const next = [];
-            let done = false;
-            Object.keys(labelMapping).forEach(key => {
-                if (labelMapping[key] !== label) next.push([key, labelMapping[key]]);
-                else if (!done) { next.push([null, label]); done = true; }
-            });
-            Object.keys(labelMapping).forEach(key => { delete labelMapping[key]; });
-            next.forEach(([key, name]) => { labelMapping[key === null ? customKey(name) : key] = name; });
-        }
-        const hasOldKeys = label => Object.keys(labelMapping).some(key => labelMapping[key] === label && !key.startsWith('custom:'));
-        function setStances(label, changes, where) {
-            const scores = parseScores(ideologyScores[label]);
-            Object.keys(changes).forEach(id => {
-                if (!categoryOfValue(id)) { if (!goneValues.has(id) && !removedValues.has(id)) skip(where + ': the value "' + id + '" does not exist.'); return; }
-                const s = changes[id];
-                if (s === null || s === 0) scores.delete(id); else scores.set(id, s);
-            });
-            ideologyScores[label] = formatScores(scores);
-            if (!scores.size && hasOldKeys(label)) neutralizeOldKeys(label);
-        }
-        // Takes a value out of everything (and out of the stances of every ideology)
-        function dropValue(id, cat) {
-            delete resultsMapping[cat][id];
-            delete descriptions[id];
-            delete iconSources[id];
-            delete movedFrom[id];
-            goneValues.add(id);
-            customValues.delete(id);
-            customIcons.delete(id);
-            Object.keys(ideologyScores).forEach(label => {
-                const scores = parseScores(ideologyScores[label]);
-                if (scores.delete(id)) {
-                    ideologyScores[label] = formatScores(scores);
-                    if (!scores.size && hasOldKeys(label)) neutralizeOldKeys(label);
-                }
-            });
-        }
-        function moveKey(object, from, to) {
-            if (has(object, from)) { object[to] = object[from]; delete object[from]; }
-        }
+        Object.keys(labelMapping).forEach(key => { delete labelMapping[key]; });
+        next.forEach(([key, name]) => { labelMapping[key === null ? customKey(name) : key] = name; });
+    }
+    const hasOldKeys = label => Object.keys(labelMapping).some(key => labelMapping[key] === label && !key.startsWith('custom:'));
+    function moveKey(object, from, to) {
+        if (has(object, from)) { object[to] = object[from]; delete object[from]; }
+    }
 
-        // categories: add, rename
+    // What one application of a pack knows: the pack, what it did not apply (skipped) and what it took out.
+    // Deleting something in the editor only adds its id to a list of removals; nothing else in the pack is changed or
+    // deleted, so everything that still names it (a stance, an edit, an answer that leads to it) stays in the pack
+    // and is ignored here without a warning, and restoring it brings all of it back.
+    function startApplying(pack) {
+        const skipped = [];
+        return {
+            pack, skipped, skip: message => { skipped.push(message); },
+            removedValues: new Set(pack.values.remove), removedLabels: new Set(pack.ideologies.remove),
+            goneValues: new Set(),
+            renamed: {}                    // ideology label -> its new name, for the ideologies the pack renames
+        };
+    }
+    function setStances(state, label, changes, where) {
+        const scores = parseScores(ideologyScores[label]);
+        Object.keys(changes).forEach(id => {
+            if (!categoryOfValue(id)) { if (!state.goneValues.has(id) && !state.removedValues.has(id)) state.skip(where + ': the value "' + id + '" does not exist.'); return; }
+            const s = changes[id];
+            if (s === null || s === 0) scores.delete(id); else scores.set(id, s);
+        });
+        ideologyScores[label] = formatScores(scores);
+        if (!scores.size && hasOldKeys(label)) neutralizeOldKeys(label);
+    }
+    // Takes a value out of everything (and out of the stances of every ideology)
+    function dropValue(state, id, cat) {
+        delete resultsMapping[cat][id];
+        delete descriptions[id];
+        delete iconSources[id];
+        delete movedFrom[id];
+        state.goneValues.add(id);
+        customValues.delete(id);
+        customIcons.delete(id);
+        Object.keys(ideologyScores).forEach(label => {
+            const scores = parseScores(ideologyScores[label]);
+            if (scores.delete(id)) {
+                ideologyScores[label] = formatScores(scores);
+                if (!scores.size && hasOldKeys(label)) neutralizeOldKeys(label);
+            }
+        });
+    }
+
+    // categories: add, rename
+    function applyCategories({ pack, skip }) {
         Object.keys(pack.categories.add).forEach(id => {
             if (has(resultsMapping, id) || categories.includes(id)) return skip('Category "' + id + '" already exists.');
             categories.push(id);
@@ -538,13 +566,16 @@ const HVPack = (function () {
             if (!has(resultsMapping, id)) return skip('Category "' + id + '" does not exist (rename).');
             categoryTitles[id] = pack.categories.rename[id];
         });
+    }
 
-        // values: remove, add, edit (name, definition, icon, category)
+    // values: remove, add, edit (name, definition, icon, category)
+    function applyValues(state) {
+        const { pack, skip, removedValues, goneValues } = state;
         const addedValues = new Set();
         Object.keys(pack.values.add).forEach(cat => Object.keys(pack.values.add[cat]).forEach(id => addedValues.add(id)));
         pack.values.remove.forEach(id => {
             const cat = categoryOfValue(id);
-            if (cat) return dropValue(id, cat);
+            if (cat) return dropValue(state, id, cat);
             if (!addedValues.has(id)) skip('Value "' + id + '" does not exist (remove).');     // a value the pack adds is just not added below
         });
         Object.keys(pack.values.add).forEach(cat => {
@@ -573,22 +604,24 @@ const HVPack = (function () {
                 if (!customValues.has(id) && !has(movedFrom, id)) movedFrom[id] = cat;
             }
         });
+    }
 
-        // categories: remove (the values still in it go with it)
-        pack.categories.remove.forEach(cat => {
-            if (!has(resultsMapping, cat)) return skip('Category "' + cat + '" does not exist (remove).');
-            Object.keys(resultsMapping[cat]).forEach(id => dropValue(id, cat));
+    // categories: remove (the values still in it go with it)
+    function removeCategories(state) {
+        state.pack.categories.remove.forEach(cat => {
+            if (!has(resultsMapping, cat)) return state.skip('Category "' + cat + '" does not exist (remove).');
+            Object.keys(resultsMapping[cat]).forEach(id => dropValue(state, id, cat));
             delete resultsMapping[cat];
             delete categoryTitles[cat];
             const at = categories.indexOf(cat);
             if (at >= 0) categories.splice(at, 1);
         });
+    }
 
-        // ideologies: remove, rename, add, edit. A change names an ideology by the label it has in the site's data,
-        // before any rename of the pack, so a renamed ideology is found again through the table of renames and
-        // its old name is free for a new ideology
-        const renamed = {};
-        const inBase = labelSet();
+    // ideologies: remove, rename, add, edit. A change names an ideology by the label it has in the site's data, before any
+    // rename of the pack, so a renamed ideology is found again through the table of renames (state.renamed) and its old
+    // name is free for a new ideology
+    function removeIdeologies({ pack, skip }, inBase) {
         pack.ideologies.remove.forEach(label => {
             if (!inBase.has(label)) { if (!has(pack.ideologies.add, label)) skip('Ideology "' + label + '" does not exist (remove).'); return; }
             Object.keys(labelMapping).forEach(key => { if (labelMapping[key] === label) delete labelMapping[key]; });
@@ -597,6 +630,8 @@ const HVPack = (function () {
             delete ideologyScores[label];
             takeOutOfGroups(label);
         });
+    }
+    function renameIdeologies({ pack, skip, removedLabels, renamed }) {
         Object.keys(pack.ideologies.edit).forEach(label => {
             const name = pack.ideologies.edit[label].rename;
             if (name === undefined || name === label) return;
@@ -609,19 +644,25 @@ const HVPack = (function () {
             Object.keys(ideologyGroups).forEach(g => { ideologyGroups[g] = ideologyGroups[g].map(x => (x === label ? name : x)); });
             renamed[label] = name;
         });
+    }
+    function addIdeologies(state, inBase) {
+        const { pack, skip, removedLabels } = state;
         Object.keys(pack.ideologies.add).forEach(label => {
             if (removedLabels.has(label) && !inBase.has(label)) return;       // added by the pack and removed again
             if (labelSet().has(label)) return skip('Ideology "' + label + '" already exists.');
             const item = pack.ideologies.add[label];
             labelMapping[customKey(label)] = label;
             ideologyScores[label] = '';
-            setStances(label, item.stances || {}, 'Ideology "' + label + '"');
+            setStances(state, label, item.stances || {}, 'Ideology "' + label + '"');
             labelColors[label] = item.color || '#7a7a7a';
             descriptions[label] = item.definition || '';
             const group = item.group || 'Custom';
             if (!has(ideologyGroups, group)) ideologyGroups[group] = [];
             ideologyGroups[group].push(label);
         });
+    }
+    function editIdeologies(state) {
+        const { pack, skip, removedLabels, renamed } = state;
         Object.keys(pack.ideologies.edit).forEach(original => {
             const label = has(renamed, original) ? renamed[original] : original;
             if (!labelSet().has(label)) { if (!removedLabels.has(original)) skip('Ideology "' + original + '" does not exist (edit).'); return; }
@@ -633,10 +674,22 @@ const HVPack = (function () {
                 if (!has(ideologyGroups, item.group)) ideologyGroups[item.group] = [];
                 ideologyGroups[item.group].push(label);
             }
-            if (item.stances) setStances(label, item.stances, 'Ideology "' + label + '"');
+            if (item.stances) setStances(state, label, item.stances, 'Ideology "' + label + '"');
         });
+    }
+
+    function apply(pack) {
+        const state = startApplying(pack);
+        applyCategories(state);
+        applyValues(state);
+        removeCategories(state);
+        const inBase = labelSet();
+        removeIdeologies(state, inBase);
+        renameIdeologies(state);
+        addIdeologies(state, inBase);
+        editIdeologies(state);
         cleanGroups();
-        return { skipped };
+        return { skipped: state.skipped };
     }
 
     // ---------------------------------------------------------------------------------------------

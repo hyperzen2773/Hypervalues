@@ -41,59 +41,78 @@
         return errors;
     };
 
-    // The errors of what one link holds, by kind
-    function validateItem(kind, data) {
-        const errors = [], err = m => { if (errors.length < 30) errors.push(m); };
-        if (!isObject(data)) return ['The link must hold an object.'];
-        if (kind === 'extension') {
+    // The checks of what one link holds, one for each kind of link: check(data, err), where err(message) adds an error
+    const idOf = pattern => data => typeof data === 'string' && pattern.test(data) && !reserved(data);
+    const isValueId = idOf(VALUE_ID);
+    const isCategoryId = x => typeof x === 'string' && CAT_ID.test(x);
+    const isScore = n => typeof n === 'number' && isFinite(n) && n >= -1 && n <= 1;
+    const KIND_CHECKS = {
+        extension(data, err) {
             if (!line(data.name)) err('"name" is missing.');
             ['description', 'author', 'license'].forEach(k => { if (data[k] !== undefined && !text(data[k], true)) err('"' + k + '" must be text.'); });
             if (data.homepage !== undefined && data.homepage !== '' && !https(data.homepage)) err('"homepage" must be an https link.');
-        } else if (kind === 'category') {
-            if (typeof data.id !== 'string' || !CAT_ID.test(data.id) || reserved(data.id)) err('"id" must be small letters, digits and _, starting with a letter.');
+        },
+        category(data, err) {
+            if (!idOf(CAT_ID)(data.id)) err('"id" must be small letters, digits and _, starting with a letter.');
             if (!line(data.title)) err('"title" is missing.');
-        } else if (kind === 'value') {
-            if (typeof data.id !== 'string' || !VALUE_ID.test(data.id) || reserved(data.id)) err('"id" must be letters, digits and _, starting with a letter.');
-            if (typeof data.category !== 'string' || !CAT_ID.test(data.category)) err('"category" must be the id of a category.');
+        },
+        value(data, err) {
+            if (!isValueId(data.id)) err('"id" must be letters, digits and _, starting with a letter.');
+            if (!isCategoryId(data.category)) err('"category" must be the id of a category.');
             if (!line(data.name)) err('"name" is missing.');
             if (data.definition !== undefined && !text(data.definition, true)) err('"definition" must be text.');
             if (data.source !== undefined && !(data.source === '' || data.source === 'ai' || https(data.source))) err('"source" must be empty, "ai" or an https link.');
-        } else if (kind === 'icon') {
-            if (typeof data.value !== 'string' || !VALUE_ID.test(data.value) || reserved(data.value)) err('"value" must be the id of a value.');
+        },
+        icon(data, err) {
+            if (!isValueId(data.value)) err('"value" must be the id of a value.');
             if (typeof data.svg !== 'string' || data.svg.length > 400000) err('"svg" must be the text of an SVG (at most 400 KB).');
             else { const c = cleaner(); if (c) { const r = c.cleanSvg(data.svg); if (!r.svg) err('The picture is not usable: ' + r.error); } }
-        } else if (kind === 'ideology') {
+        },
+        ideology(data, err) {
             if (!line(data.name) || data.name.includes('|') || data.name === 'No exact match') err('"name" is not valid.');
             if (data.group !== undefined && !line(data.group)) err('"group" must be text.');
             if (typeof data.color !== 'string' || !COLOR.test(data.color)) err('"color" must be like #aa33cc.');
             if (!text(data.definition || '', true)) err('"definition" must be text.');
             if (!isObject(data.stances)) err('"stances" must be an object { value id: -1 to 1 }.');
             else Object.keys(data.stances).forEach(id => {
-                const n = data.stances[id];
                 if (!VALUE_ID.test(id) || reserved(id)) err('a stance names "' + id + '", which is not a value id.');
-                else if (typeof n !== 'number' || !isFinite(n) || n < -1 || n > 1) err('the stance on "' + id + '" must be a number from -1 to 1.');
+                else if (!isScore(data.stances[id])) err('the stance on "' + id + '" must be a number from -1 to 1.');
             });
             if (data.keys !== undefined && (!Array.isArray(data.keys) || data.keys.some(k => typeof k !== 'string' || CONTROL.test(k)))) err('"keys" must be a list of texts.');
-        } else if (kind === 'questions') {
-            if (typeof data.category !== 'string' || !CAT_ID.test(data.category)) err('"category" must be the id of a category.');
-            if (!Array.isArray(data.questions) || !data.questions.length) { err('"questions" must be a list.'); return errors; }
+        },
+        questions(data, err) {
+            if (!isCategoryId(data.category)) err('"category" must be the id of a category.');
+            if (!Array.isArray(data.questions) || !data.questions.length) { err('"questions" must be a list.'); return; }
             const ids = new Set();
             data.questions.forEach(q => { questionErrors(q, '', ids).forEach(err); if (isObject(q)) { if (ids.has(q.id)) err('the id "' + q.id + '" is used twice.'); ids.add(q.id); } });
-        } else if (kind === 'question') {
-            if (typeof data.category !== 'string' || !CAT_ID.test(data.category)) err('"category" must be the id of a category.');
+        },
+        question(data, err) {
+            if (!isCategoryId(data.category)) err('"category" must be the id of a category.');
             questionErrors(data.question, '', null).forEach(err);
-        } else if (kind === 'order') {
+        },
+        order(data, err) {
             if (!Array.isArray(data.groups) || data.groups.some(g => !isObject(g) || !line(g.name) || !Array.isArray(g.ideologies) || g.ideologies.some(n => typeof n !== 'string'))) err('"groups" must be [ { name, ideologies: [ names ] } ].');
-        } else if (kind === 'description') {
+        },
+        description(data, err) {
             if (!line(data.name)) err('"name" is missing.');
             if (!text(data.text, true)) err('"text" must be text.');
-        } else if (kind === 'stance') {
+        },
+        stance(data, err) {
             if (!line(data.ideology)) err('"ideology" must be the name of an ideology.');
             if (typeof data.value !== 'string' || !VALUE_ID.test(data.value)) err('"value" must be the id of a value.');
-            if (typeof data.score !== 'number' || !isFinite(data.score) || data.score < -1 || data.score > 1) err('"score" must be a number from -1 to 1.');
-        } else if (kind === 'collection') {
+            if (!isScore(data.score)) err('"score" must be a number from -1 to 1.');
+        },
+        collection(data, err) {
             if (!Array.isArray(data.codes) || !data.codes.length || data.codes.some(c => typeof c !== 'string' || !c)) err('"codes" must be a list of links.');
-        } else err('Unknown kind of link: ' + kind);
+        }
+    };
+
+    // The errors of what one link holds, by kind (at most 30)
+    function validateItem(kind, data) {
+        const errors = [], err = m => { if (errors.length < 30) errors.push(m); };
+        if (!isObject(data)) return ['The link must hold an object.'];
+        if (Object.prototype.hasOwnProperty.call(KIND_CHECKS, kind)) KIND_CHECKS[kind](data, err);
+        else err('Unknown kind of link: ' + kind);
         return errors;
     }
     // The picture is kept as the cleaner makes it
