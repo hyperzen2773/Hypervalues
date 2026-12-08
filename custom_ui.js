@@ -169,7 +169,14 @@ const HVUI = (function () {
     function showLink(url) {
         const wrap = document.createElement('div');
         wrap.className = 'hv-modal';
-        wrap.onclick = event => { if (event.target === wrap) wrap.remove(); };
+        wrap.setAttribute('role', 'dialog');
+        wrap.setAttribute('aria-modal', 'true');
+        wrap.setAttribute('aria-label', 'Link');
+        const opener = document.activeElement;
+        const close = () => { document.removeEventListener('keydown', onKey); wrap.remove(); if (opener && opener.focus) opener.focus(); };
+        const onKey = event => { if (event.key === 'Escape') close(); };
+        document.addEventListener('keydown', onKey);
+        wrap.onclick = event => { if (event.target === wrap) close(); };
         const box = document.createElement('div');
         box.className = 'hv-modal-body';
         const input = document.createElement('input');
@@ -178,7 +185,7 @@ const HVUI = (function () {
         input.value = url;
         input.setAttribute('aria-label', 'Link');
         input.onfocus = () => input.select();
-        box.appendChild(round('x', 'Close', () => wrap.remove(), true));
+        box.appendChild(round('x', 'Close', close, true));
         box.appendChild(input);
         const copy = round('copy', 'Copy', () => { input.select(); try { document.execCommand('copy'); toast('\u2713'); } catch (e) { toast('\u2717', true); } });
         copy.style.margin = '14px auto 0';
@@ -216,5 +223,5 @@ const HVUI = (function () {
             window.scrollTo(0, lockY);
         }
     }
-    return { lockScroll, svg, round, bar, barItem, labeled, loadScripts, linkReady, copyPackLink, setIcon, toast, arm, importPack, hasChanges, copyPack };
+    return { lockScroll, svg, round, bar, barItem, labeled, loadScripts, linkReady, copyPackLink, showLink, setIcon, toast, arm, importPack, hasChanges, copyPack };
 })();

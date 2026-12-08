@@ -124,8 +124,9 @@ class FakeElement {
     removeAttribute(name) { delete this.attributes[name]; }
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
     removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter(f => f !== fn); }
-    dispatchEvent(event) { (this.listeners[event.type] || []).slice().forEach(fn => fn.call(this, event)); const own = this['on' + event.type]; if (typeof own === 'function') own.call(this, event); return true; }
+    dispatchEvent(event) { let stopped = false; const stop = event.stopImmediatePropagation; event.stopImmediatePropagation = () => { stopped = true; if (stop) stop.call(event); }; (this.listeners[event.type] || []).slice().forEach(fn => { if (!stopped) fn.call(this, event); }); if (stopped) return; const own = this['on' + event.type]; if (typeof own === 'function') own.call(this, event); return true; }
     click() { this.dispatchEvent({ type: 'click', target: this, preventDefault() {}, stopPropagation() {} }); }
+    after(...items) { const parent = this.parentNode; if (!parent) return; const next = parent.children[parent.children.indexOf(this) + 1] || null; items.forEach(x => parent.insertBefore(typeof x === 'string' ? this.ownerDocument.createTextNode(x) : x, next)); }
     _walk(visit) { this.children.forEach(c => { visit(c); c._walk(visit); }); }
     querySelectorAll(selector) { const out = []; this._walk(el => { if (matchesSelector(el, selector)) out.push(el); }); return out; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
@@ -183,7 +184,8 @@ class FakeDocument {
     querySelector(selector) { return this.documentElement.querySelector(selector); }
     querySelectorAll(selector) { return this.documentElement.querySelectorAll(selector); }
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
-    removeEventListener() {}
+    removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter(x => x !== fn); }
+    dispatchEvent(event) { (this.listeners[event.type] || []).slice().forEach(fn => fn.call(this, event)); }
     // a 2D context that remembers what was drawn: calls = [ { name, args } ], texts = every text drawn
     canvasContext(canvas) {
         if (canvas._context) return canvas._context;
@@ -218,9 +220,10 @@ function openPage(options) {
     let m;
     while ((m = re.exec(html))) {
         const id = /\sid="([^"]+)"/.exec(m[2]);
-        if (!id || doc.getElementById(id[1])) continue;
+        const titleBox = !id && /class="title-container"/.test(m[2]);     // the editor looks for it by its class
+        if ((!id && !titleBox) || (id && doc.getElementById(id[1]))) continue;
         const el = doc.createElement(m[1]);
-        el.id = id[1];
+        if (id) el.id = id[1];
         const cls = /\sclass="([^"]*)"/.exec(m[2]);
         if (cls) el.className = cls[1];
         doc.body.appendChild(el);
@@ -241,6 +244,7 @@ function openPage(options) {
         navigator: { userAgent: 'node', platform: '', maxTouchPoints: 0, clipboard: { writeText: text => { ctx.copied = text; return Promise.resolve(); } } },
         localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
         sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+        history: { length: 1, state: null, replaceState() {}, pushState() {}, back() {} },
         URL, URLSearchParams, TextEncoder, TextDecoder, Blob, setTimeout, clearTimeout, setInterval, clearInterval,
         atob: t => Buffer.from(t, 'base64').toString('binary'), btoa: t => Buffer.from(t, 'binary').toString('base64'),
         requestAnimationFrame: fn => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout,

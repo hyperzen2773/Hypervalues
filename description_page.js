@@ -57,19 +57,48 @@
         }
 
 
+        // the tab and the history say what the page is about
+        if (itemId) document.title = (type === 'ideology' ? itemId : titleEl.innerText.charAt(0) + titleEl.innerText.slice(1).toLowerCase()) + ' - HyperValues';
+
+        // opened from a link (a new tab, a shared address) there is no page to go back to: go to the results
+        (function () {
+            const back = document.getElementById('back-btn');
+            let hasPage = true;
+            try {
+                const sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin;
+                hasPage = sameSite && window.history.length > 1;
+            } catch (e) { /* keep the browser's Back */ }
+            if (!hasPage && back) back.onclick = () => { location.href = 'results.html'; };
+        })();
+
         // The link of this item: it holds the item inside itself (link.html shows it, and adds it to "My links")
         (function () {
             const code = itemId ? (type === 'ideology' ? lookup(labelCodes, itemId) : lookup(valueCodes, itemId)) : null;
             const origin = itemId ? (type === 'ideology' ? lookup(labelOrigin, itemId) : lookup(valueOrigin, itemId)) : null;
             const extension = HV_EXTENSIONS.find(item => item.url === origin);
+            // when the browser does not let the link be copied, it is shown where it can be selected
+            const showLink = link => {
+                let field = document.getElementById('copy-link-field');
+                if (!field) {
+                    field = document.createElement('input');
+                    field.id = 'copy-link-field';
+                    field.className = 'hv-input';
+                    field.readOnly = true;
+                    field.setAttribute('aria-label', 'Link');
+                    field.onfocus = () => field.select();
+                    document.getElementById('copy-link-btn').after(field);
+                }
+                field.value = link;
+                field.focus();
+            };
             if (code) {
                 const button = document.getElementById('copy-link-btn');
                 button.style.display = '';
                 button.onclick = () => {
                     const link = new URL('link.html', location.href).href + '#' + code;
                     const done = () => { button.textContent = 'Link copied'; setTimeout(() => { button.textContent = 'Copy link'; }, 1800); };
-                    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, () => { button.textContent = link; });
-                    else button.textContent = link;
+                    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, () => showLink(link));
+                    else showLink(link);
                 };
             }
             const from = document.getElementById('original-work-sign');
@@ -143,7 +172,7 @@
 
                     let hint = `${HV.nameOf(cat, value)}: this ideology ${item.stance > 0 ? 'matches' : 'opposes'} it (${HV.signed(item.stance)})`;
                     if (!item.listed) {
-                        tile.style.opacity = '0.75';
+                        tile.classList.add('hv-set-aside');
                         hint = `${HV.nameOf(cat, value)}: its definition does not mention this value (the model guesses ${HV.signed(item.stance)})`;
                     }
                     if (hasResults) {                     // the ring works the same for listed and unlisted values

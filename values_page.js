@@ -1,4 +1,5 @@
         const container = document.getElementById('values-container');
+        const searchItems = [], searchGroups = [];
 
         for (const category of categories) {
             const section = document.createElement('div');
@@ -23,7 +24,7 @@
                 const img = document.createElement('img');
                 img.src = HVPack.iconUrl(category, id);
                 img.className = 'result-icon'; 
-                img.alt = resultsMapping[category][id];
+                img.alt = '';
 
                 const name = document.createElement('p');
                 setName(name, resultsMapping[category][id]);
@@ -31,10 +32,14 @@
 
                 wrapper.appendChild(img);
                 wrapper.appendChild(name);
+                wrapper.dataset.find = resultsMapping[category][id].toLowerCase();
+                searchItems.push(wrapper);
                 flexContainer.appendChild(wrapper);
             }
 
             section.appendChild(flexContainer);
             container.appendChild(section);
+            searchGroups.push(section);
         }
+        hvAddSearch(container, searchItems, searchGroups);
     

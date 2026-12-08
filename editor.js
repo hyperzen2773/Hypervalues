@@ -457,10 +457,14 @@
         return node;
     }
 
-    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); } }
-    function openModal(build) {
+    let opener = null;
+    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); if (opener && opener.focus && document.contains(opener)) opener.focus(); opener = null; } }
+    function openModal(build, name) {
         closeModal();
+        opener = document.activeElement;
         const wrap = el('div', 'hv-modal');
+        wrap.setAttribute('role', 'dialog');
+        wrap.setAttribute('aria-modal', 'true');
         const box = el('div', 'hv-modal-body');
         wrap.onclick = event => { if (event.target === wrap) closeModal(); };
         box.appendChild(HVUI.round('x', 'Close', closeModal, true));
@@ -470,6 +474,10 @@
         HVUI.lockScroll(true);
         modal = wrap;
         fitNames(box);
+        const heading = box.querySelector('h1, h2, h3');
+        wrap.setAttribute('aria-label', name || (heading && heading.textContent) || 'Window');
+        const first = box.querySelector('button, a[href], input');
+        if (first) first.focus();
     }
     function closeSheet() {
         flush();
@@ -784,6 +792,7 @@
         node.href = '#';
         node.onclick = event => { event.preventDefault(); onClick(); };
         node.style.backgroundColor = color;
+        if (/^#/.test(color)) hvPaintInk(node, color);
         node.style.textDecoration = 'none';
         node.style.fontSize = '1.1rem';
         node.style.margin = '8px';
@@ -846,8 +855,8 @@
     function paintStance(node, stance) {
         const img = node.querySelector('img');
         const text = node.querySelector('.result-agree');
-        if (stance === undefined) { node.style.opacity = '0.5'; img.style.boxShadow = ''; text.textContent = ''; return; }
-        node.style.opacity = '';
+        if (stance === undefined) { node.classList.add('hv-set-aside'); img.style.boxShadow = ''; text.textContent = ''; return; }
+        node.classList.remove('hv-set-aside');
         img.style.boxShadow = '0 0 0 3px var(--bg-color), 0 0 0 6px ' + HV.ringColor(stance);
         text.textContent = HV.signed(stance);
     }
@@ -855,6 +864,8 @@
         closeSheet();
         node.classList.add('hv-sel');
         sheet = el('div', 'hv-sheet');
+        sheet.setAttribute('role', 'group');
+        sheet.setAttribute('aria-label', v.name);
         const text = el('p', 'result-text');
         setName(text, v.name);
         sheet.appendChild(text);
@@ -884,7 +895,8 @@
         const top = el('div');
         top.style.cssText = 'display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-bottom: 6px;';
         const bubbleNode = el('div', 'label-bubble');
-        bubbleNode.style.backgroundColor = colorNow();
+        const paintBubble = value => { bubbleNode.style.backgroundColor = value; hvPaintInk(bubbleNode, value); };
+        paintBubble(colorNow());
         bubbleNode.style.width = 'min(100%, 560px)';
         const name = editText(isNew ? '' : shownName(label), 'Name', true, (text, node) => {
             if (isNew) {
@@ -916,9 +928,9 @@
         color.type = 'color';
         color.value = colorNow();
         color.setAttribute('aria-label', 'Color');
-        color.oninput = () => { bubbleNode.style.backgroundColor = color.value; };
+        color.oninput = () => paintBubble(color.value);
         color.onchange = () => {
-            if (isNew) state.color = color.value; else if (!change(pack => setIdeologyField(pack, label, 'color', color.value), false)) bubbleNode.style.backgroundColor = colorNow();
+            if (isNew) state.color = color.value; else if (!change(pack => setIdeologyField(pack, label, 'color', color.value), false)) paintBubble(colorNow());
         };
         swatch.appendChild(color);
         top.appendChild(swatch);
@@ -1032,7 +1044,7 @@
                 lists.appendChild(section);
             });
             box.appendChild(lists);
-        });
+        }, 'Where the answer leads');
     }
     function targetPill(cat, id, onClick) {
         const node = el('button', 'hv-pill');
@@ -1063,8 +1075,9 @@
         return seen;
     }
 
+    let treeFailed = false;
     function renderQuestions() {
-        if (!baseTree) return;
+        if (!baseTree) { body.appendChild(el('p', 'hv-caption', treeFailed ? 'The questions could not be loaded.' : 'Loading the questions\u2026')); return; }
         const cats = effCategories();
         if (!cats.length) return;
         if (!cats.includes(qCat)) { qCat = cats[0]; qNode = null; qStack = []; }
@@ -1239,8 +1252,9 @@
                 card.appendChild(info);
                 list.appendChild(card);
             });
+            if (!list.children.length) box.appendChild(el('p', 'hv-caption', 'No earlier versions yet.'));
             box.appendChild(list);
-        })));
+        }, 'History')));
         const resetBox = HVUI.labeled('trash', 'Reset');
         HVUI.arm(resetBox.button, 'trash', () => { HVX.snapshotPack(true); change(pack => {
             const fresh = HVPack.emptyPack(pack.name);
@@ -1255,8 +1269,7 @@
     function renderTabs() {
         TABS.forEach(([key, text]) => {
             const node = HVUI.barItem(TAB_ICONS[key], text, () => switchTab(key), { on: view.tab === key });
-            node.setAttribute('role', 'tab');
-            node.setAttribute('aria-selected', view.tab === key ? 'true' : 'false');
+            if (view.tab === key) node.setAttribute('aria-current', 'page');
             tabsHolder.appendChild(node);
         });
         [['undo', 'Undo', undo, undoStack.length], ['redo', 'Redo', redo, redoStack.length]].forEach(([icon, text, run, count]) => {
@@ -1267,6 +1280,8 @@
         });
     }
     function render() {
+        const strip = Array.from(tabsHolder.children);
+        const used = strip.indexOf(document.activeElement);
         closeModal();
         if (sheet) { sheet.remove(); sheet = null; }
         document.body.classList.remove('hv-has-sheet');
@@ -1274,6 +1289,8 @@
         body.textContent = '';
         const open = view.open;
         titleBox.style.display = open ? 'none' : '';
+        const tabName = (TABS.find(t => t[0] === view.tab) || TABS[0])[1];
+        document.title = (open ? 'Edit' : tabName) + ' - HyperValues';
         if (open) {
             if (open.type === 'value' || open.type === 'newvalue') renderValuePage(open);
             else renderIdeologyPage(open);
@@ -1287,6 +1304,11 @@
         }
         fitNames(body);
         fitText();
+        if (used >= 0 && !qFocus) {
+            const again = tabsHolder.children[used];
+            const next = again && !again.disabled ? again : tabsHolder.children[0];
+            if (next && next.focus) next.focus();
+        }
         if (qFocus) {
             const target = qFocus === 'question' ? body.querySelector('#question textarea') : Array.from(body.querySelectorAll('.hv-option input')).pop();
             qFocus = null;
@@ -1294,5 +1316,5 @@
         }
     }
     render();
-    HVPack.fetchBaseTree().then(tree => { baseTree = tree; if (view.tab === 'questions' && !view.open) render(); }, () => { say('The questions could not be loaded.', true); });
+    HVPack.fetchBaseTree().then(tree => { baseTree = tree; if (view.tab === 'questions' && !view.open) render(); }, () => { treeFailed = true; say('The questions could not be loaded.', true); if (view.tab === 'questions' && !view.open) render(); });
 })();

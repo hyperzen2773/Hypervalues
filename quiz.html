@@ -3,20 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quiz</title>
+    <title>Questions - HyperValues</title>
     <link rel="stylesheet" href="style.css">
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <script src="theme.js"></script>
 </head>
 <body>
     <div class="main-container">
+        <h1 class="hv-sr-only">Questions</h1>
+        <p id="quiz-step" class="hv-caption"></p>
         <div class="question-container">
-            <h2 id="question"></h2>
+            <h2 id="question" aria-live="polite"></h2>
         </div>
 
         <div id="buttons"></div>
+    </div>
 
-        <script src="data.js"></script>
+    <script src="data.js"></script>
     <script>
         // the scripts that need the data load after it is ready
         HVData.boot([

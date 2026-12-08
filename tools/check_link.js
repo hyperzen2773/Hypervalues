@@ -84,6 +84,10 @@ check(huge.pack === null, 'a length that is too long is refused at once');
 t0 = Date.now();
 HVLink.decode('a8AAQAAA');
 check(Date.now() - t0 < 2000, 'a refused link is quick');
+// a link of about 60 letters that claims 399999 bytes would keep the page busy for seconds: its letters cannot hold that much
+t0 = Date.now();
+const bomb = HVLink.decode(HVLink.toLetters(399999, new Uint8Array(45)));
+check(bomb.pack === null && Date.now() - t0 < 200, 'a link that claims far more bytes than its letters can hold is refused at once (' + (Date.now() - t0) + ' ms)');
 
 // ----- size
 const small = HVLink.encode(valid(PACKS.ideology));

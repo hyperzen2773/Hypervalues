@@ -63,8 +63,8 @@ const HVExplore = (function () {
         // an ideology opens its page with how your values meet it, as on the results page
         node.href = onClick ? '#' : `description.html?id=${encodeURIComponent(label)}&type=ideology${tab !== 'shared' && hasAnswers() ? '&compare=1' : ''}`;
         if (onClick) node.onclick = event => { event.preventDefault(); onClick(node); };
-        if (small) { node.style.setProperty('--pill-color', color(label)); const name = el('span', 'cp-name'); setName(name, label); node.appendChild(name); }
-        else { node.style.backgroundColor = color(label); node.style.textDecoration = 'none'; node.style.fontSize = '1.1rem'; node.style.margin = '6px'; node.style.padding = '8px 22px'; setName(node, label); }
+        if (small) { hvPaintPill(node, color(label)); const name = el('span', 'cp-name'); setName(name, label); node.appendChild(name); }
+        else { node.style.backgroundColor = color(label); hvPaintInk(node, color(label)); node.style.textDecoration = 'none'; node.style.fontSize = '1.1rem'; node.style.margin = '6px'; node.style.padding = '8px 22px'; setName(node, label); }
         return node;
     }
     function section(icon, title, items) {
@@ -92,12 +92,16 @@ const HVExplore = (function () {
         return box;
     }
     let modal = null, sheet = null;
-    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); } }
+    let opener = null;
+    function closeModal() { if (modal) { modal.remove(); modal = null; HVUI.lockScroll(false); if (opener && opener.focus && document.contains(opener)) opener.focus(); opener = null; } }
     function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } document.body.classList.remove('hv-has-sheet'); }
     document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeModal(); closeSheet(); } });
-    function openModal(build) {
+    function openModal(build, name) {
         closeModal();
+        opener = document.activeElement;
         const wrap = el('div', 'hv-modal');
+        wrap.setAttribute('role', 'dialog');
+        wrap.setAttribute('aria-modal', 'true');
         const box = el('div', 'hv-modal-body');
         wrap.onclick = event => { if (event.target === wrap) closeModal(); };
         box.appendChild(HVUI.round('x', 'Close', closeModal, true));
@@ -107,6 +111,10 @@ const HVExplore = (function () {
         HVUI.lockScroll(true);
         modal = wrap;
         fitNames(box);
+        const heading = box.querySelector('h1, h2, h3');
+        wrap.setAttribute('aria-label', name || (heading && heading.textContent) || 'Window');
+        const first = box.querySelector('button, a[href], input');
+        if (first) first.focus();
     }
     // a slider at the bottom for one value: onSet gets the number, onClear removes it
     function openSheet(cat, value, current, onSet, onClear) {
@@ -144,7 +152,10 @@ const HVExplore = (function () {
         const list = el('div', 'hv-pills');
         const draw = query => {
             list.textContent = '';
-            HVX.labels().filter(l => !query || l.toLowerCase().includes(query)).slice(0, 80).forEach(l => list.appendChild(bubble(l, false, () => onPick(l))));
+            const found = HVX.labels().filter(l => !query || l.toLowerCase().includes(query));
+            found.slice(0, 80).forEach(l => list.appendChild(bubble(l, false, () => onPick(l))));
+            if (!found.length) list.appendChild(el('p', 'hv-caption', 'Nothing found.'));
+            else if (found.length > 80) list.appendChild(el('p', 'hv-caption', 'The first 80 of ' + found.length + ': search to narrow them.'));
             fitNames(list);
         };
         const box = el('input', 'hv-input hv-search');
@@ -167,7 +178,7 @@ const HVExplore = (function () {
             info.appendChild(el('span', 'cp-score', when(v.t)));
             if (v.top) info.appendChild(bubble(v.top, true, () => onPick(v)));
             card.appendChild(info);
-            if (rerender) card.appendChild(HVUI.round('trash', 'Remove', () => { HVX.dropVersion(index); rerender(); }, true));
+            if (rerender) card.appendChild(HVUI.arm(HVUI.round('trash', 'Remove', null, true), 'trash', () => { HVX.dropVersion(index); rerender(); }));
             box.appendChild(card);
         });
         return box;
@@ -191,6 +202,7 @@ const HVExplore = (function () {
                 render();
             });
             if (picked.includes(item.label)) node.style.background = 'var(--card-bg)';
+            node.setAttribute('aria-pressed', String(picked.includes(item.label)));
             top.appendChild(node);
         });
         view.appendChild(top);
@@ -226,8 +238,9 @@ const HVExplore = (function () {
     function copyLink() {
         const base = location.origin && location.origin !== 'null' ? location.origin + location.pathname : 'results.html';
         const text = `${base}?r=${HVX.encode(answers)}`;
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => HVUI.toast('\u2713'), () => HVUI.toast('\u2717', true));
-        else HVUI.toast('\u2717', true);
+        // when the browser does not allow the copy, the link is shown where it can be selected
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => HVUI.toast('\u2713'), () => HVUI.showLink(text));
+        else HVUI.showLink(text);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -281,8 +294,9 @@ const HVExplore = (function () {
         node.onclick = onClick;
         let text = 'Choose';
         if (!source) node.innerHTML = HVUI.svg('plus');
-        else if (source.kind === 'ideology') { node.style.backgroundColor = color(source.label); text = source.label; node.innerHTML = HVUI.svg('tag'); node.firstChild.style.color = '#fff'; }
+        else if (source.kind === 'ideology') { node.style.backgroundColor = color(source.label); text = source.label; node.innerHTML = HVUI.svg('tag'); hvPaintInk(node.firstChild, color(source.label)); }
         else { node.innerHTML = HVUI.svg(source.kind === 'me' ? 'me' : source.kind === 'version' ? 'mine' : 'link'); text = source.kind === 'me' ? 'Me' : source.kind === 'version' ? 'Saved' : 'Link'; }
+        node.setAttribute('aria-label', text);
         box.appendChild(node);
         box.appendChild(el('span', 'hv-slotname', text));
         return box;
@@ -294,8 +308,11 @@ const HVExplore = (function () {
                 body.textContent = '';
                 if (kind === 'ideology') body.appendChild(ideologyList(label => { closeModal(); onPick({ kind: 'ideology', label, answers: HVX.answersOf(label), custom: false, name: '' }); }));
                 else if (kind === 'link') body.appendChild(textInput('Paste a link', 'Link', input => {
+                    input.classList.remove('hv-bad');
+                    input.removeAttribute('aria-invalid');
                     const got = HVX.decode(HVX.codeFrom(input.value));
-                    if (got && HVX.answeredCount(got.answers)) { closeModal(); onPick({ kind: 'link', answers: got.answers, custom: got.custom, name: got.name }); } else input.classList.add('hv-bad');
+                    if (got && HVX.answeredCount(got.answers)) { closeModal(); onPick({ kind: 'link', answers: got.answers, custom: got.custom, name: got.name }); }
+                    else { input.classList.add('hv-bad'); input.setAttribute('aria-invalid', 'true'); HVUI.toast('There are no values in this link.', true); }
                 }));
                 else if (kind === 'version') body.appendChild(versionCards(v => { closeModal(); onPick({ kind: 'version', answers: v.a, custom: v.c, name: '' }); }, null));
             };
@@ -340,12 +357,30 @@ const HVExplore = (function () {
     const MAP_NOTES = {
         radar: 'How well each of your three closest ideologies fits the values you added, by category. Outer ring: a full match. Middle ring: neutral. Centre: a full clash. A hollow dot: none of your values in that category is one the ideology lists.',
         plane: 'Every ideology is a dot, and ideologies with alike stances sit close together. The ring is you, at the centre of your closest ideologies. Tap a dot for its name.',
-        cube: 'The same map with a third direction. Drag to turn it; dots farther away are fainter. The ring is you, at the centre of your closest ideologies.'
+        cube: 'The same map with a third direction. Drag (or use the arrow keys) to turn it; dots farther away are fainter. The ring is you, at the centre of your closest ideologies.'
     };
     const valueName = id => HV.nameOf(HV.categoryOf[id], id);
     const NS = 'http://www.w3.org/2000/svg';
     function svgNode(tag, attrs) { const n = document.createElementNS(NS, tag); Object.keys(attrs || {}).forEach(k => n.setAttribute(k, attrs[k])); return n; }
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    // The dots are a few pixels wide on a phone, too small for a finger: a tap on the picture chooses the dot nearest to it
+    // (within about 28 pixels). hits are { x, y, label } in the units of the picture; onPick gets the label.
+    function tapNearest(svg, width, height, hits, onPick) {
+        let down = null, travel = 0;
+        svg.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; travel = 0; });
+        svg.addEventListener('pointermove', e => { if (down) travel = Math.max(travel, Math.hypot(e.clientX - down[0], e.clientY - down[1])); });
+        svg.addEventListener('click', e => {
+            if (travel > 6) { travel = 0; return; }       // the picture was dragged (the cube turns), not tapped
+            const box = svg.getBoundingClientRect();
+            if (!box.width || !box.height) return;
+            let best = null, bestAway = 28;
+            hits.forEach(hit => {
+                const away = Math.hypot(box.left + hit.x * box.width / width - e.clientX, box.top + hit.y * box.height / height - e.clientY);
+                if (away <= bestAway) { best = hit; bestAway = away; }
+            });
+            if (best) onPick(best.label);
+        });
+    }
     function renderMap() {
         view.appendChild(barRow([['radar', 'radar', 'Radar'], ['plane', 'map', 'Plane'], ['cube', 'cube', 'Cube']].map(([kind, icon, name]) => entry(icon, name, () => { mapKind = kind; render(); }, mapKind === kind))));
         view.appendChild(note(MAP_NOTES[mapKind]));
@@ -368,12 +403,15 @@ const HVExplore = (function () {
         };
         const tag = el('div', 'hv-pills');
         const label = () => { tag.textContent = ''; if (shown) tag.appendChild(bubble(shown, true)); };
+        const hits = [];
         const draw = () => {
             svg.textContent = '';
+            hits.length = 0;
             sp.labs.map(l => ({ label: l, p: project(sp.pos[l]) })).sort((a, b) => b.p[2] - a.p[2]).forEach(item => {
                 const dot = svgNode('circle', { cx: item.p[0].toFixed(1), cy: item.p[1].toFixed(1), r: shown === item.label ? 8 : 4.5, fill: color(item.label), 'fill-opacity': mapKind === 'cube' ? 0.55 + 0.3 * (1 - (item.p[2] + 1) / 2) : 0.85 });
                 dot.style.cursor = 'pointer';
                 dot.addEventListener('click', event => { event.stopPropagation(); shown = item.label; draw(); label(); });
+                hits.push({ x: item.p[0], y: item.p[1], label: item.label });
                 svg.appendChild(dot);
             });
             if (you) {
@@ -389,7 +427,18 @@ const HVExplore = (function () {
             const stop = () => { last = null; };
             svg.addEventListener('pointerup', stop);
             svg.addEventListener('pointercancel', stop);
+            // the same turning for the keyboard
+            svg.setAttribute('tabindex', '0');
+            svg.addEventListener('keydown', e => {
+                const turn = { ArrowLeft: [-0.12, 0], ArrowRight: [0.12, 0], ArrowUp: [0, -0.12], ArrowDown: [0, 0.12] }[e.key];
+                if (!turn) return;
+                e.preventDefault();
+                yaw += turn[0];
+                pitch = Math.max(-1.4, Math.min(1.4, pitch + turn[1]));
+                draw();
+            });
         }
+        tapNearest(svg, W, H, hits, picked => { shown = picked; draw(); label(); });
         draw(); label();
         view.appendChild(svg);
         view.appendChild(tag);
@@ -397,7 +446,7 @@ const HVExplore = (function () {
         view.appendChild(note(dirs.map(([name, k]) => `${name}: ${sp.ends[k].lows.slice(0, 2).map(valueName).join(', ')} at one end, ${sp.ends[k].highs.slice(0, 2).map(valueName).join(', ')} at the other.`).join(' ')));
         if (you) {
             view.appendChild(note('Closest to you:'));
-            view.appendChild(row(sp.labs.slice().sort((a, b) => dist(sp.pos[a], you) - dist(sp.pos[b], you)).slice(0, 6).map(l => bubble(l, true))));
+            view.appendChild(row(sp.labs.slice().sort((a, b) => dist(sp.pos[a], you) - dist(sp.pos[b], you)).slice(0, 6).map(l => bubble(l, true, () => { shown = l; draw(); label(); }))));
         }
     }
     function renderRadar() {
@@ -408,14 +457,17 @@ const HVExplore = (function () {
         const size = 440, mid = size / 2, rad = 140, n = r.cats.length;
         const dashes = ['', '7 4', '2 4'];
         const svg = svgNode('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'Radar: how well your closest ideologies fit your values in each category' });
-        svg.style.cssText = 'width:100%;max-width:520px;height:auto';
+        svg.style.cssText = 'width:100%;max-width:520px;height:auto;overflow:visible';
         const at = (i, v) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; const k = rad * (v + 1) / 2; return [mid + Math.cos(a) * k, mid + Math.sin(a) * k]; };
         [0, 1].forEach(lvl => svg.appendChild(svgNode('polygon', { points: r.cats.map((c, i) => at(i, lvl).join(',')).join(' '), fill: 'none', stroke: 'var(--text-dim)', 'stroke-opacity': lvl ? 0.5 : 0.3, 'stroke-dasharray': lvl ? '' : '3 4' })));
         r.cats.forEach((c, i) => {
             const e = at(i, 1), p = at(i, 1.22);
             svg.appendChild(svgNode('line', { x1: mid, y1: mid, x2: e[0], y2: e[1], stroke: 'var(--text-dim)', 'stroke-opacity': 0.25 }));
-            const t = svgNode('text', { x: p[0], y: p[1], 'text-anchor': 'middle', 'dominant-baseline': 'middle', fill: 'currentColor', 'font-size': 12 });
-            t.textContent = categoryTitles[c] || c;
+            const side = Math.cos(-Math.PI / 2 + i * 2 * Math.PI / n);
+            const t = svgNode('text', { x: p[0], y: p[1], 'text-anchor': side > 0.3 ? 'start' : side < -0.3 ? 'end' : 'middle', 'dominant-baseline': 'middle', fill: 'currentColor', 'font-size': 12 });
+            const full = categoryTitles[c] || c;
+            t.textContent = full.length > 18 ? full.slice(0, 17) + '\u2026' : full;
+            if (full.length > 18) { const whole = svgNode('title', {}); whole.textContent = full; t.appendChild(whole); }
             svg.appendChild(t);
         });
         r.others.forEach((o, k) => {
@@ -493,24 +545,30 @@ const HVExplore = (function () {
         svg.appendChild(svgNode('line', { x1: 0, y1: H / 2, x2: W, y2: H / 2, stroke: 'var(--text-dim)', 'stroke-opacity': 0.4 }));
         svg.appendChild(svgNode('line', { x1: W / 2, y1: 0, x2: W / 2, y2: H, stroke: 'var(--text-dim)', 'stroke-opacity': 0.4 }));
         const tag = el('div', 'hv-pills');
+        const lensHits = [];
         pts.forEach(i => {
             const c = at(i.p);
+            lensHits.push({ x: c[0], y: c[1], label: i.l });
             const dot = svgNode('circle', { cx: c[0].toFixed(1), cy: c[1].toFixed(1), r: 4.5, fill: color(i.l), 'fill-opacity': 0.85 });
             dot.style.cursor = 'pointer';
             dot.addEventListener('click', () => { tag.textContent = ''; tag.appendChild(bubble(i.l, true)); });
             svg.appendChild(dot);
         });
         if (hasAnswers()) { const c = at(HVX.lensOfAnswers(lens, answers)); svg.appendChild(svgNode('circle', { cx: c[0], cy: c[1], r: 11, fill: 'none', stroke: 'var(--text-primary)', 'stroke-width': 3 })); }
+        tapNearest(svg, W, H, lensHits, picked => { tag.textContent = ''; tag.appendChild(bubble(picked, true)); });
         view.appendChild(svg);
         view.appendChild(tag);
         if (hasAnswers()) {
             const px = HVX.lensParts(lens.x, answers), py = HVX.lensParts(lens.y, answers);
             view.appendChild(note(`The ring rests on ${px.used} of ${px.total} horizontal and ${py.used} of ${py.total} vertical values: only the ones you added count.`));
         }
-        view.appendChild(barRow([entry('undo', 'Reset the lens', () => { try { localStorage.removeItem('hvx_lens'); } catch (e) { /* none */ } render(); })]));
+        const reset = entry('undo', 'Reset the lens', null);
+        HVUI.arm(reset, 'undo', () => { try { localStorage.removeItem('hvx_lens'); } catch (e) { /* none */ } render(); });
+        view.appendChild(barRow([reset]));
     }
     function pickValue(onPick) {
         openModal(box => {
+            const found = [], parts = [];
             const list = el('div', 'category-list');
             categories.forEach(cat => {
                 const ids = Object.keys(resultsMapping[cat] || {});
@@ -518,11 +576,13 @@ const HVExplore = (function () {
                 const s = el('div', 'category-section');
                 s.appendChild(el('h2', 'category-title', categoryTitles[cat] || cat));
                 const flex = el('div', 'values-flex-container');
-                ids.forEach(id => flex.appendChild(tile(cat, id, { onClick: () => { closeModal(); onPick(id); } })));
+                ids.forEach(id => { const t = tile(cat, id, { onClick: () => { closeModal(); onPick(id); } }); t.dataset.find = HV.nameOf(cat, id).toLowerCase(); found.push(t); flex.appendChild(t); });
                 s.appendChild(flex);
                 list.appendChild(s);
+                parts.push(s);
             });
             box.appendChild(list);
+            hvAddSearch(list, found, parts);
         });
     }
 
@@ -551,15 +611,17 @@ const HVExplore = (function () {
         if (startKind === 'browse') {
             view.appendChild(note('Tap a value, then slide to say how much you agree.'));
             const list = el('div', 'category-list');
+            const items = [], parts = [];
             categories.forEach(cat => {
                 const ids = Object.keys(resultsMapping[cat] || {});
                 if (!ids.length) return;
                 const s = el('div', 'category-section');
                 s.appendChild(el('h2', 'category-title', categoryTitles[cat] || cat));
                 const flex = el('div', 'values-flex-container');
+                parts.push(s);
                 ids.forEach(id => {
                     const found = (answers[cat] || []).find(i => i.value === id);
-                    flex.appendChild(tile(cat, id, {
+                    const mine = tile(cat, id, {
                         ring: found ? found.agree : null, faded: !found, sub: found ? HV.signed(found.agree) : '',
                         onClick: self => {
                             const now = (answers[cat] || []).find(i => i.value === id);
@@ -572,16 +634,23 @@ const HVExplore = (function () {
                                 sub.textContent = HV.signed(v);
                             }, () => { setAnswer(id, null); render(); });
                         }
-                    }));
+                    });
+                    mine.dataset.find = HV.nameOf(cat, id).toLowerCase();
+                    items.push(mine);
+                    flex.appendChild(mine);
                 });
                 s.appendChild(flex);
                 list.appendChild(s);
             });
             view.appendChild(list);
+            hvAddSearch(list, items, parts);
         } else if (startKind === 'link') {
             view.appendChild(textInput('Paste a link', 'Link', input => {
+                input.classList.remove('hv-bad');
+                input.removeAttribute('aria-invalid');
                 const got = HVX.decode(HVX.codeFrom(input.value));
-                if (got && HVX.answeredCount(got.answers)) adopt(got.answers); else input.classList.add('hv-bad');
+                if (got && HVX.answeredCount(got.answers)) adopt(got.answers);
+                else { input.classList.add('hv-bad'); input.setAttribute('aria-invalid', 'true'); HVUI.toast('There are no values in this link.', true); }
             }));
         } else if (startKind === 'ideology') {
             view.appendChild(note('Your values become what this ideology says. You can change them afterwards.'));
@@ -594,7 +663,15 @@ const HVExplore = (function () {
     // ---------------------------------------------------------------------------------------------
     const RENDER = { why: renderWhy, compare: renderCompare, map: renderMap, clash: renderClash, lens: renderLens, saved: renderSaved, start: renderStart, shared: renderShared };
     function go(name) { tab = name; render(); }
+    let lastTab = null;
+    const focusable = box => Array.from(box.querySelectorAll('a[href], button, input, textarea')).filter(node => !node.disabled);
     function render() {
+        // the page is made again at every tap: the focus is given back to what had it (the same place, or the same button of the strip)
+        const active = document.activeElement;
+        const inNav = nav.contains(active), inView = view.contains(active);
+        const index = inNav ? focusable(nav).indexOf(active) : inView ? focusable(view).indexOf(active) : -1;
+        const sameTab = tab === lastTab;
+        lastTab = tab;
         closeModal();
         closeSheet();
         view.textContent = '';
@@ -607,6 +684,10 @@ const HVExplore = (function () {
         caption.textContent = found ? found[3] : SHARED_CAPTION;
         RENDER[tab]();
         fitNames(view);
+        if (index >= 0 && (inNav || sameTab)) {
+            const again = focusable(inNav ? nav : view)[index];
+            if (again && again.focus) again.focus();
+        }
     }
     function mount(panel) {
         panel.textContent = '';

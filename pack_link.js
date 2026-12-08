@@ -48,7 +48,7 @@
             const box = el('div', 'hv-pills');
             labels.slice(0, 12).forEach(label => {
                 const node = el('span', 'label-bubble');
-                node.style.cssText = 'background-color: ' + pack.ideologies.add[label].color + '; font-size: 1.1rem; margin: 6px; padding: 8px 22px;';
+                node.style.cssText = 'background-color: ' + pack.ideologies.add[label].color + '; color: ' + hvInk(pack.ideologies.add[label].color) + '; font-size: 1.1rem; margin: 6px; padding: 8px 22px;';
                 setName(node, label);
                 box.appendChild(node);
             });

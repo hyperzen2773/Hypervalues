@@ -49,6 +49,8 @@ function makeButton(text, onClick) {
 
 function renderNode(node) {
   currentNodeId = node.id;
+  const step = document.getElementById('quiz-step');
+  if (step) step.textContent = `${categoryTitles[category] || category} \u00b7 ${nodeStack.length + 1}`;
   const buttonsDiv = document.getElementById('buttons');
   buttonsDiv.innerHTML = '';
   document.getElementById('question').innerText = node.text || "";
@@ -61,7 +63,7 @@ function renderNode(node) {
 
   node.options.forEach(opt => {
     const btn = makeButton(opt.text, () => selectOption(opt.next));
-    if (opt.color) btn.style.backgroundColor = opt.color;
+    if (opt.color) { btn.style.backgroundColor = opt.color; if (/^#/.test(opt.color)) hvPaintInk(btn, opt.color); }
     buttonsDiv.appendChild(btn);
   });
 
