@@ -422,7 +422,21 @@ const HVImage = (function () {
         });
         const lock = typeof HVUI !== 'undefined' && HVUI.lockScroll;
         if (lock) HVUI.lockScroll(true);
-        const close = () => { if (!box.parentNode) return; box.remove(); urls.forEach(url => URL.revokeObjectURL(url)); if (lock) HVUI.lockScroll(false); };
+        const opener = document.activeElement;
+        const onKey = event => { if (event.key === 'Escape') close(); };
+        const close = () => {
+            if (!box.parentNode) return;
+            document.removeEventListener('keydown', onKey);
+            box.remove();
+            urls.forEach(url => URL.revokeObjectURL(url));
+            if (lock) HVUI.lockScroll(false);
+            if (opener && opener.focus && document.contains(opener)) opener.focus();
+        };
+        document.addEventListener('keydown', onKey);
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-label', 'Your pictures');
+        box.addEventListener('click', event => { if (event.target === box) close(); });
 
         const hint = document.createElement('p');
         hint.textContent = 'Press and hold a picture, then choose Save Image or Add to Photos.';
@@ -430,7 +444,8 @@ const HVImage = (function () {
         box.appendChild(hint);
 
         const bar = document.createElement('div');
-        bar.style.cssText = 'display: flex; gap: 10px; justify-content: center; margin-bottom: 8px;';
+        // the buttons stay in view while the pictures are scrolled, so a person who has gone down can still close it
+        bar.style.cssText = 'display: flex; gap: 10px; justify-content: center; margin-bottom: 8px; position: sticky; top: 0; padding: 8px 0; background: rgba(0, 0, 0, 0.7); z-index: 1;';
         const button = (text, onclick) => {
             const element = document.createElement('button');
             element.type = 'button';
@@ -444,7 +459,8 @@ const HVImage = (function () {
                 try { await navigator.share({ files }); } catch (e) { /* closed by the person, or not allowed */ }
             }));
         }
-        bar.appendChild(button('Close', close));
+        const closeButton = button('Close', close);
+        bar.appendChild(closeButton);
         box.appendChild(bar);
 
         items.forEach((item, i) => {
@@ -455,6 +471,7 @@ const HVImage = (function () {
             box.appendChild(img);
         });
         document.body.appendChild(box);
+        closeButton.focus();
     }
 
     // Creates the picture of one kind; icons that taint the canvas (opened from a file) are left out

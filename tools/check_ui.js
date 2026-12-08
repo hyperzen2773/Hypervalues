@@ -124,6 +124,174 @@ const within = (promise, ms, what) => Promise.race([promise, new Promise((_, rej
     const unknown = openPage({ html: 'description.html', search: '?id=constructor', input: input() });
     await unknown.run();
     check('description: an id that is not an item (constructor) does not break the page', unknown.errors.length === 0 && /coming soon/.test(text(unknown.byId('ideology-description'))), unknown.errors[0] && unknown.errors[0].slice(0, 300));
+    const unknownEdit = openPage({ html: 'description.html', search: '?id=constructor&cat=economics&edit=1', input: input() });
+    await unknownEdit.run();
+    check('description: an id such as constructor with a category does not break the page either (the picture is made from the name)', unknownEdit.errors.length === 0 && /coming soon/.test(text(unknownEdit.byId('ideology-description'))), unknownEdit.errors[0] && unknownEdit.errors[0].slice(0, 300));
+
+    // ----- values.html and ideologies.html: the search
+    for (const [html, box] of [['values.html', 'values-container'], ['ideologies.html', 'ideologies-container']]) {
+        const list = openPage({ html, input: input() });
+        await list.run();
+        const field = list.ctx.document.querySelector('.hv-search');
+        const items = list.ctx.document.querySelectorAll('a').filter(el => el.dataset && el.dataset.find);
+        check(html + ': no script of the page fails and there is a search with something to find', list.errors.length === 0 && !!field && items.length > 3, list.errors[0] && list.errors[0].slice(0, 300));
+        if (field && items.length > 3) {
+            const wanted = items[1].dataset.find;
+            field.value = wanted;
+            field.oninput();
+            const shown = items.filter(item => item.style.display !== 'none');
+            check(html + ': a search shows what has that name and hides the rest', shown.length >= 1 && shown.length < items.length && shown.every(item => item.dataset.find.includes(wanted)), shown.length + ' of ' + items.length);
+            field.value = '\u0001no such name';
+            field.oninput();
+            check(html + ': a search with no match says so', items.every(item => item.style.display === 'none') && list.ctx.document.querySelectorAll('.hv-caption').some(p => p.textContent === 'Nothing found.' && p.style.display === ''));
+            field.value = '';
+            field.oninput();
+            check(html + ': an empty search shows everything again', items.every(item => item.style.display === ''));
+        }
+    }
+
+    // ----- results.html: Clear needs a second tap, with no window of the browser
+    const clearing = openPage({ html: 'results.html', input: input(), store: { quizAnswers: JSON.stringify(answers) } });
+    await clearing.run();
+    const clear = clearing.byId('clear-button');
+    clear.click();
+    check('results: the first tap on Clear keeps the values', Object.keys(JSON.parse(clearing.store.quizAnswers || '{}')).length > 0 && clearing.errors.length === 0, clearing.errors[0]);
+    clear.click();
+    check('results: the second tap on Clear clears them', Object.keys(JSON.parse(clearing.store.quizAnswers || '{}')).length === 0 && clearing.errors.length === 0, clearing.errors[0]);
+
+    // ----- the writing on a colored bubble is the one that is easier to read
+    const ink = color => results.eval(`hvInk('${color}')`);
+    check('theme: black writing on a light color and white writing on a dark one', ink('#ffe066') === '#000000' && ink('#222244') === '#ffffff' && ink('#fff') === '#000000' && ink('') === '#ffffff' && ink('#63a9c5') === '#000000' && ink('#6e5d31') === '#ffffff');
+    check('theme: a color with eight digits (the form most ideologies have) is read as a whole, not as its first three digits', ink('#3d1833ff') === '#ffffff' && ink('#63a9c5ff') === '#000000' && ink('#ffe066ff') === '#000000');
+    check('theme: a color that is nearly transparent is seen over the page, so it gets the ink of the page', ink('#ffffff30') === '#ffffff' && ink('#00000030') === '#ffffff');
+
+    // ----- description.html opened from a link: the tab has its name and Back does not lead nowhere
+    const linked = openPage({ html: 'description.html', search: '?id=' + encodeURIComponent(label) + '&type=ideology', input: input() });
+    await linked.run();
+    check('description: the title of the page is the name of the ideology', linked.ctx.document.title.toLowerCase().includes(label.toLowerCase()), linked.ctx.document.title);
+    linked.byId('back-btn').click();
+    check('description: Back goes to the results when the page was not opened from the site', linked.navigations[linked.navigations.length - 1] === 'results.html', JSON.stringify(linked.navigations));
+
+    // ----- editor.html: the tabs, the title of the tab, and a window that is a dialog
+    const editor = openPage({ html: 'editor.html', input: input(), store: { hvMode: 'custom' } });
+    await editor.run();
+    await editor.settle(3);
+    const strip = editor.ctx.document.getElementById('editor-tabs');
+    check('editor: no script of the page fails and the strip has the four tabs with Undo and Redo', editor.errors.length === 0 && ['Values', 'Ideologies', 'Questions', 'Pack', 'Undo', 'Redo'].every((name, i) => text(strip.children[i]) === name), editor.errors[0] && editor.errors[0].slice(0, 300));
+    check('editor: the tab that is open is marked, and the title of the page says which it is', strip.children[0].getAttribute('aria-current') === 'page' && editor.ctx.document.title === 'Values - HyperValues', editor.ctx.document.title);
+    strip.children[3].click();
+    await editor.settle(2);
+    check('editor: the title of the page follows the tab', editor.ctx.document.title === 'Pack - HyperValues', editor.ctx.document.title);
+    const history = editor.ctx.document.querySelectorAll('button').find(node => text(node) === 'History');
+    if (history) {
+        history.click();
+        await editor.settle(2);
+        const dialog = editor.ctx.document.querySelector('.hv-modal');
+        check('editor: the window of History is a dialog, and says so when there is no earlier version', !!dialog && dialog.getAttribute('role') === 'dialog' && dialog.getAttribute('aria-modal') === 'true' && /No earlier versions/.test(text(dialog)), dialog && text(dialog));
+    } else check('editor: the Pack tab has a History button', false);
+
+    // ----- Explore: a tap near a dot of the map chooses it (the dots are too small for a finger)
+    const exploring = openPage({ html: 'results.html', input: input(), store: { quizAnswers: JSON.stringify(answers) } });
+    await exploring.run();
+    await exploring.settle(3);
+    exploring.byId('explore-button').click();
+    await exploring.settle(3);
+    const panel = exploring.byId('explore-panel');
+    for (const name of ['Map', 'Plane']) {
+        const entry = panel.querySelectorAll('button, a').find(node => text(node) === name);
+        if (entry) { entry.click(); await exploring.settle(3); }
+    }
+    const mapSvg = panel.querySelectorAll('svg').find(node => node.getAttribute('aria-label') === 'Map');
+    const pillsIn = () => panel.querySelectorAll('.closest-pill').length;
+    if (mapSvg) {
+        const dot = mapSvg.children.filter(node => node.tagName.toLowerCase() === 'circle' && node.getAttribute('r') === '4.5')[0];
+        const tap = (x, y) => mapSvg.dispatchEvent({ type: 'click', target: mapSvg, clientX: x, clientY: y, preventDefault() {}, stopPropagation() {} });
+        const before = pillsIn();
+        tap(5000, 5000);
+        check('explore: a tap far from every dot chooses nothing', pillsIn() === before && exploring.errors.length === 0, exploring.errors[0]);
+        tap(Number(dot.getAttribute('cx')) * 100 / 600 + 3, Number(dot.getAttribute('cy')) * 20 / 420 + 2);
+        check('explore: a tap near a dot shows that ideology', pillsIn() === before + 1 && exploring.errors.length === 0, exploring.errors[0] || before + ' -> ' + pillsIn());
+    } else check('explore: the map is shown when Explore opens', false, exploring.errors[0]);
+
+    // ----- Explore: the lens needs a second tap to reset, the long lists of values have a search, a keyboard turns the cube
+    {
+        const exp = openPage({ html: 'results.html', input: input(), store: { quizAnswers: JSON.stringify(answers) } });
+        await exp.run();
+        await exp.settle(3);
+        exp.byId('explore-button').click();
+        await exp.settle(3);
+        const area = exp.byId('explore-panel');
+        const press = async name => { const entry = area.querySelectorAll('button, a').find(node => text(node) === name); if (entry) { entry.click(); await exp.settle(3); } return !!entry; };
+        await press('Map');
+        await press('Cube');
+        const cube = area.querySelectorAll('svg').find(node => node.getAttribute('aria-label') === 'Map');
+        const before = cube && cube.children.map(node => node.getAttribute('cx')).join();
+        if (cube) cube.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', target: cube, preventDefault() {}, stopPropagation() {} });
+        check('explore: the arrow keys turn the cube', !!cube && cube.getAttribute('tabindex') === '0' && cube.children.map(node => node.getAttribute('cx')).join() !== before && exp.errors.length === 0, exp.errors[0]);
+        await press('Lens');
+        const reset = area.querySelectorAll('button, a').find(node => text(node) === 'Reset the lens');
+        if (reset) {
+            reset.click();
+            check('explore: the first tap on Reset the lens only asks for the second', reset.classList.contains('hv-armed') && exp.errors.length === 0, exp.errors[0]);
+            reset.click();
+            check('explore: the second tap resets it', !reset.classList.contains('hv-armed') && exp.errors.length === 0, exp.errors[0]);
+        } else check('explore: the Lens tab has Reset the lens', false);
+        await press('Start');
+        await press('Browse');
+        const browse = area.querySelectorAll('a').filter(node => node.dataset && node.dataset.find);
+        check('explore: Start > Browse has a search with every value in it', browse.length > 20 && !!area.querySelector('.hv-search') && exp.errors.length === 0, exp.errors[0] || String(browse.length));
+        const field = area.querySelectorAll('input').find(node => node.type === 'search');
+        if (field && browse.length > 20) {
+            field.value = browse[3].dataset.find;
+            field.oninput();
+            check('explore: that search hides what has another name', browse.some(node => node.style.display === 'none') && browse[3].style.display !== 'none');
+        }
+        const startLinks = area.querySelectorAll('button, a').filter(node => text(node) === 'Link');
+        if (startLinks.length) { startLinks[startLinks.length - 1].click(); await exp.settle(3); }
+        const paste = area.querySelectorAll('input').find(node => node.getAttribute('aria-label') === 'Link');
+        if (paste) {
+            paste.value = 'not a link';
+            paste.onchange();
+            check('explore: a link with no values is marked, and marked for screen readers too', paste.classList.contains('hv-bad') && paste.getAttribute('aria-invalid') === 'true' && exp.errors.length === 0, exp.errors[0]);
+        }
+    }
+
+    // ----- the slider: it says its value in words, and the words under it are shortcuts
+    {
+        const cat = pickCats[0];
+        const value = answers[cat][0].value;
+        const editing = openPage({ html: 'description.html', search: '?id=' + encodeURIComponent(value) + '&cat=' + encodeURIComponent(cat) + '&edit=1', input: input(), store: { quizAnswers: JSON.stringify(answers) } });
+        await editing.run();
+        const range = editing.ctx.document.querySelectorAll('input').find(node => node.type === 'range');
+        if (!range) check('slider: the page of a value with edit=1 has a slider', false, editing.errors[0]);
+        else {
+            range.value = 50;
+            range.oninput();
+            check('slider: a screen reader gets the word with the number', range.getAttribute('aria-valuetext') === '+0.50, Moderately match', range.getAttribute('aria-valuetext'));
+            const shortcuts = editing.ctx.document.querySelectorAll('span').filter(node => node.getAttribute('role') === 'button');
+            check('slider: the three words under it are shortcuts', shortcuts.map(node => text(node)).join() === 'Opposite,Neutral,Match', shortcuts.map(node => text(node)).join());
+            if (shortcuts.length === 3) {
+                shortcuts[0].click();
+                const low = Number(range.value);
+                shortcuts[2].click();
+                const high = Number(range.value);
+                shortcuts[1].click();
+                check('slider: Opposite, Match and Neutral set -1, +1 and 0', low === -100 && high === 100 && Number(range.value) === 0 && editing.errors.length === 0, [low, high, range.value, editing.errors[0]].join(' '));
+            }
+        }
+    }
+
+    // ----- results.html with a pack that has a part that cannot be used: the list is on the page (a phone has no tooltip)
+    {
+        const probe = openPage({ html: 'results.html', input: input(), store: { hvMode: 'custom' } });
+        await probe.run();
+        const pack = probe.eval(`(function () { const p = HVPack.emptyPack('Test pack'); p.values.remove.push('no_such_value_x'); return JSON.stringify(p); })()`);
+        const withPack = openPage({ html: 'results.html', input: input(), store: { hvMode: 'custom', hvPack: pack } });
+        await withPack.run();
+        await withPack.settle(3);
+        const folded = withPack.ctx.document.querySelectorAll('details')[0];
+        check('custom: a part of the pack that was left out is listed on the page, with its reason', !!folded && /1 change of the pack was left out/.test(text(folded)) && /no_such_value_x/.test(text(folded)) && withPack.errors.length === 0, (folded && text(folded)) || withPack.errors[0]);
+    }
 
     // ----- share_image.js: the pictures to download
     const drawer = results;                       // the page above has HVImage loaded, with the answers in its storage
@@ -154,6 +322,15 @@ const within = (promise, ms, what) => Promise.race([promise, new Promise((_, rej
     const noAnswers = openPage({ html: 'results.html', input: input() });
     await noAnswers.run();
     let emptyFailure = null;
+    {
+        // where the pictures cannot be saved by a script (iPhones, the browsers of apps) they are shown in a window
+        const viewer = drawer.ctx.document.getElementById('hv-image-viewer');
+        if (viewer) {
+            check('image: the window of the pictures is a dialog', viewer.getAttribute('role') === 'dialog' && viewer.getAttribute('aria-modal') === 'true');
+            drawer.ctx.document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
+            check('image: Escape closes the window of the pictures', !drawer.ctx.document.getElementById('hv-image-viewer') && drawer.errors.length === 0, drawer.errors[0]);
+        }
+    }
     try { await within(noAnswers.eval('HVImage.download({}, 1)'), 20000, 'download()'); } catch (e) { emptyFailure = e; }
     check('image: a picture with no answers is made too', !emptyFailure, emptyFailure && String(emptyFailure.stack || emptyFailure).slice(0, 300));
 

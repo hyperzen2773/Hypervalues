@@ -279,6 +279,10 @@ const HVLink = (function () {
             acc = (acc << 6) | v; bits += 6;
             if (bits >= 8) { bytes.push((acc >> (bits - 8)) & 255); bits -= 8; acc &= (1 << bits) - 1; }
         }
+        // The length claimed by the link is what is decoded, and decoding costs time for every byte of it: a link that
+        // claims far more than its letters can hold (an honest one never gives more than 3000 bytes for a byte, as a
+        // bit costs at least 1/4096 of a bit) is not read, instead of keeping the page busy for seconds.
+        if (length > Math.max(4096, bytes.length * 3000)) return null;
         return { length, bytes: Uint8Array.from(bytes) };
     }
 

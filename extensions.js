@@ -28,6 +28,19 @@
         b.onclick = run;
         return b;
     }
+    // a button that needs a second tap within three seconds (what it does cannot be taken back with one tap)
+    function twice(text, again, run) {
+        const b = button(text, null);
+        let timer = 0;
+        b.onclick = () => {
+            if (b.dataset.armed) { clearTimeout(timer); delete b.dataset.armed; b.textContent = text; run(); return; }
+            b.dataset.armed = '1';
+            b.textContent = again;
+            timer = setTimeout(() => { delete b.dataset.armed; b.textContent = text; }, 3000);
+        };
+        return b;
+    }
+    const waiting = () => { say('Please wait: a file is still being read.'); };
     function host(url) { try { return new URL(url).host; } catch (e) { return url; } }
     function save() {
         if (!HVData.setSelected(chosen)) { say('Your browser could not keep the list of extensions.', true); return false; }
@@ -79,7 +92,7 @@
                 actions.push(button('Update', () => update(item.url)));
                 actions.push(button('Share', () => share(item.url)));
             }
-            actions.push(button('Remove', () => remove(item.url)));
+            actions.push(twice('Remove', 'Tap again to remove', () => remove(item.url)));
             holder.appendChild(card(info, actions, !m ? 'Not downloaded in this browser yet.' : (local ? 'The links you added with “Add to my links”.' : (m.failed ? m.failed + ' links could not be read. Update tries again.' : ''))));
         });
         const ready = chosen.length > 0 && chosen.every(item => meta(item.url));
@@ -127,7 +140,7 @@
         return ' ' + record.failed.length + ' links could not be read (for example line ' + record.failed.slice(0, 2).map(f => f.line + ': ' + f.message).join('; line ') + '). Update tries again.';
     }
     async function update(url) {
-        if (busy) return;
+        if (busy) { waiting(); return; }
         busy = true;
         try {
             const before = meta(url);
@@ -142,7 +155,7 @@
     // what a link holds is shown first, and only added when the person says so
     let preview = null;
     async function offer(url) {
-        if (busy) return;
+        if (busy) { waiting(); return; }
         busy = true;
         $('pending').textContent = '';
         say('Looking at ' + host(url) + ' ...');
@@ -165,15 +178,17 @@
         busy = false;
     }
     async function confirmAdd(url) {
-        if (busy) return;
+        if (busy) { waiting(); return; }
         busy = true;
         $('pending').textContent = '';
         try {
             const record = await download(url, false, preview);
             if (!chosen.some(x => x.url === url)) chosen.push({ url });
-            if (save()) await refresh();
+            const kept = save();
+            if (kept) await refresh();
             $('link').value = '';
-            say('Added: ' + record.meta.name + '.' + failedText(record));
+            // when the browser could not keep the choice, its message stays: "Added" would be false (the other pages find no data)
+            if (kept) say('Added: ' + record.meta.name + '.' + failedText(record));
         } catch (e) { endProgress(); say(e.message, true); }
         busy = false;
     }
@@ -240,7 +255,11 @@
         // chosen but not downloaded (the browser lost the files): download again
         for (const item of chosen.filter(x => !meta(x.url))) await update(item.url);
         const add = params.get('add');
-        if (add) await offer(add);
+        // a browser that does not let the page keep anything (private mode, blocked storage) loses the choice at once
+        let keeps = true;
+        try { localStorage.setItem('hv_probe', '1'); localStorage.removeItem('hv_probe'); } catch (e) { keeps = false; }
+        if (!keeps) say('This browser does not let the page keep anything, so your extensions and answers are lost when the page is closed. Try another browser, or leave private mode.', true);
+        else if (add) await offer(add);
         else if (!chosen.length) say('Choose at least one extension to start.');
     })();
 })();

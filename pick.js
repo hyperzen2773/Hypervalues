@@ -29,7 +29,7 @@ if (!HVPack.isCustom()) {
     caption.style.margin = '0 0 14px';
     caption.textContent = `${added} of ${total} added`;
     const find = document.createElement('input');
-    find.type = 'text';
+    find.type = 'search';
     find.placeholder = 'Search';
     find.className = 'hv-input hv-search';
     find.setAttribute('aria-label', 'Search values');
@@ -50,7 +50,7 @@ if (!HVPack.isCustom()) {
         tile.style.color = 'inherit';
         tile.href = done ? `description.html?id=${id}&cat=${category}&edit=1` : '#';
         if (done) {
-            tile.style.opacity = '0.5';
+            tile.classList.add('hv-set-aside');
             } else {
             tile.onclick = event => {
                 event.preventDefault();
@@ -78,9 +78,20 @@ if (!HVPack.isCustom()) {
         flex.appendChild(tile);
     });
     section.appendChild(flex);
+    const nothing = document.createElement('p');
+    nothing.className = 'hv-caption';
+    nothing.textContent = 'Nothing found.';
+    nothing.style.display = 'none';
+    section.appendChild(nothing);
     find.oninput = () => {
         const query = find.value.trim().toLowerCase();
-        Array.from(flex.children).forEach(tile => { tile.style.display = !query || tile.dataset.name.includes(query) ? '' : 'none'; });
+        let shown = 0;
+        Array.from(flex.children).forEach(tile => {
+            const match = !query || tile.dataset.name.includes(query);
+            tile.style.display = match ? '' : 'none';
+            if (match) shown++;
+        });
+        nothing.style.display = shown ? 'none' : '';
     };
     container.appendChild(section);
     if (typeof fitNames === 'function') fitNames(container);

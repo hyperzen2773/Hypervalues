@@ -134,6 +134,7 @@
 
             labelDiv.className = 'label-bubble';
             labelDiv.style.backgroundColor = best ? (labelColors[best.label] || '#7a7a7a') : '#7a7a7a';
+            hvPaintInk(labelDiv, best ? labelColors[best.label] : null);
 
             if (best) {
                 const labelLink = document.createElement('a');
@@ -161,7 +162,7 @@
                     const pill = document.createElement('a');
                     pill.className = 'closest-pill';
                     pill.href = `description.html?id=${encodeURIComponent(match.label)}&type=ideology&compare=1`;
-                    pill.style.setProperty('--pill-color', color);
+                    hvPaintPill(pill, color);
                     pill.title = `Probability ${HV.percent(match.probability)}`;
 
                     const rank = document.createElement('span');
@@ -192,6 +193,7 @@
             if (page.style.display === 'none') return;
             page.style.display = 'none';
             HVUI.lockScroll(false);
+            byId('download-button').focus();
         }
         function openDownload() {
             const rows = byId('download-rows');
@@ -224,22 +226,22 @@
                     const saved = Object.keys(used)
                         .map(kind => `${kind} ${HVImage.SIZES[kind].w * used[kind]} \u00d7 ${HVImage.SIZES[kind].h * used[kind]}`)
                         .join(', ');
-                    alert(`This browser cannot make every picture ${wanted}x bigger. Saved: ${saved}.`);
+                    HVUI.toast(`This browser cannot make every picture ${wanted}x bigger. Saved: ${saved}.`, true);
                 }
             } catch (e) {
-                alert('The image could not be created in this browser.');
+                HVUI.toast('The image could not be created in this browser.', true);
             }
             button.style.opacity = '';
             button.disabled = false;
         }
 
-        byId('clear-button').onclick = () => {
-            if (!confirm('Clear all your values?')) return;
+        // the second tap clears (the icon turns into a check mark in between), as a dialog of the browser may be blocked
+        HVUI.arm(byId('clear-button'), 'trash', () => {
             HVX.keep(answers);
             answers = {};
             HV.clearAnswers();
             render();
-        };
+        });
 
         // Explore takes the place of the lists of values while it is open; a link (?r=...) opens it on someone else's values
         HVExplore.mount(byId('explore-panel'));

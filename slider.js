@@ -26,17 +26,19 @@ function makeSlider(initial, onChange) {
   word.className = 'slider-word';
   readout.appendChild(number);
   readout.appendChild(word);
+  let input = null;
   const show = value => {
     number.textContent = HV.signed(value);
     word.textContent = sliderWord(value);
+    // a screen reader says the word with the number, not only -100 to 100
+    if (input) input.setAttribute('aria-valuetext', HV.signed(value) + ', ' + sliderWord(value));
   };
-  show(initial);
 
   const slider = document.createElement('div');
   slider.className = 'slider';
   const bar = document.createElement('div');
   bar.className = 'slider-bar';
-  const input = document.createElement('input');
+  input = document.createElement('input');
   input.type = 'range';
   input.min = -100;
   input.max = 100;
@@ -50,12 +52,20 @@ function makeSlider(initial, onChange) {
   };
   slider.appendChild(bar);
   slider.appendChild(input);
+  show(initial);
 
   const labels = document.createElement('div');
   labels.className = 'slider-labels';
-  ['Opposite', 'Neutral', 'Match'].forEach(text => {
+  // the words under the bar are shortcuts: a tap on one sets the slider to that end or to the middle (also by keyboard)
+  [['Opposite', -100], ['Neutral', 0], ['Match', 100]].forEach(([text, at]) => {
     const label = document.createElement('span');
     label.textContent = text;
+    label.setAttribute('role', 'button');
+    label.setAttribute('tabindex', '0');
+    label.style.cursor = 'pointer';
+    const set = () => { input.value = at; input.oninput(); };
+    label.onclick = set;
+    label.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); set(); } };
     labels.appendChild(label);
   });
 

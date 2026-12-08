@@ -821,7 +821,9 @@ const HVPack = (function () {
     function iconUrl(category, id) {
         if (customIcons.has(id)) return svgUri(customIcons.get(id));
         if (!customValues.has(id) && typeof valueIcons !== 'undefined' && has(valueIcons, id)) return valueIcons[id];
-        const name = (typeof resultsMapping !== 'undefined' && resultsMapping[category] && resultsMapping[category][id]) || id;
+        const table = typeof resultsMapping !== 'undefined' && has(resultsMapping, category) ? resultsMapping[category] : null;
+        const found = table && has(table, id) ? table[id] : null;
+        const name = typeof found === 'string' && found ? found : String(id);
         const letter = (Array.from(name.trim())[0] || '?').toUpperCase().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#8b949e"/>' +
             '<text x="50" y="50" font-family="sans-serif" font-size="52" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">' + letter + '</text></svg>';

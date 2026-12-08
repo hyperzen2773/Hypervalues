@@ -10,6 +10,21 @@ const HVCustomBar = (function () {
             version.textContent += ' \u00b7 ' + pack.name;
             if (HVPack.report.skipped.length) version.title = HVPack.report.skipped.slice(0, 20).join('\n');
         }
+        // the list of what was left out was only in a tooltip, which a phone does not show: it is on the page, folded
+        if (HVPack.report.skipped.length) {
+            const anchor = document.querySelector('.title-container');
+            if (anchor) {
+                const details = document.createElement('details');
+                details.className = 'hv-caption';
+                const summary = document.createElement('summary');
+                summary.style.cursor = 'pointer';
+                const count = HVPack.report.skipped.length;
+                summary.textContent = count + (count === 1 ? ' change of the pack was left out' : ' changes of the pack were left out');
+                details.appendChild(summary);
+                HVPack.report.skipped.slice(0, 20).forEach(message => details.appendChild(document.createElement('p')).textContent = message);
+                anchor.parentNode.insertBefore(details, anchor.nextSibling);
+            }
+        }
         if (HVPack.report.errors.length) {
             const anchor = document.querySelector('.title-container');
             if (anchor) {
