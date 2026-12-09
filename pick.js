@@ -15,7 +15,7 @@ if (!HVPack.isCustom()) {
     const answers = HV.loadAnswers();
     const list = answers[category] || [];
     document.getElementById('pick-title').textContent = 'Pick a value';
-    const container = document.getElementById('pick-container');
+    const container = document.getElementById('values-container');
     const section = document.createElement('div');
     section.className = 'category-section';
     const heading = document.createElement('h2');
@@ -28,30 +28,21 @@ if (!HVPack.isCustom()) {
     caption.className = 'hv-caption';
     caption.style.margin = '0 0 14px';
     caption.textContent = `${added} of ${total} added`;
-    const find = document.createElement('input');
-    find.type = 'search';
-    find.placeholder = 'Search';
-    find.className = 'hv-input hv-search';
-    find.setAttribute('aria-label', 'Search values');
     section.appendChild(caption);
-    section.appendChild(find);
     const flex = document.createElement('div');
     flex.className = 'values-flex-container';
-    flex.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));justify-items:center;';
+    section.appendChild(flex);
 
-    const ids = Object.keys(resultsMapping[category]);
-    ids.forEach(id => {
+    const tiles = Object.keys(resultsMapping[category]).map(id => {
         const done = list.find(item => item.value === id);
         const tile = document.createElement('a');
         tile.className = 'result-item';
-        tile.style.width = '100%';
-        tile.style.maxWidth = '140px';
         tile.style.textDecoration = 'none';
         tile.style.color = 'inherit';
         tile.href = done ? `description.html?id=${id}&cat=${category}&edit=1` : '#';
         if (done) {
             tile.classList.add('hv-set-aside');
-            } else {
+        } else {
             tile.onclick = event => {
                 event.preventDefault();
                 const entries = answers[category] || (answers[category] = []);
@@ -65,8 +56,6 @@ if (!HVPack.isCustom()) {
         img.src = HVPack.iconUrl(category, id);
         img.className = 'result-icon';
         img.alt = '';
-        img.style.borderRadius = '50%';
-        img.onerror = () => { img.style.display = 'none'; };
 
         const name = document.createElement('p');
         name.className = 'result-text';
@@ -74,25 +63,11 @@ if (!HVPack.isCustom()) {
 
         tile.appendChild(img);
         tile.appendChild(name);
-        tile.dataset.name = HV.nameOf(category, id).toLowerCase();
+        tile.dataset.find = HV.nameOf(category, id).toLowerCase();
         flex.appendChild(tile);
+        return tile;
     });
-    section.appendChild(flex);
-    const nothing = document.createElement('p');
-    nothing.className = 'hv-caption';
-    nothing.textContent = 'Nothing found.';
-    nothing.style.display = 'none';
-    section.appendChild(nothing);
-    find.oninput = () => {
-        const query = find.value.trim().toLowerCase();
-        let shown = 0;
-        Array.from(flex.children).forEach(tile => {
-            const match = !query || tile.dataset.name.includes(query);
-            tile.style.display = match ? '' : 'none';
-            if (match) shown++;
-        });
-        nothing.style.display = shown ? 'none' : '';
-    };
+    hvAddSearch(flex, tiles, []);
     container.appendChild(section);
     if (typeof fitNames === 'function') fitNames(container);
 
