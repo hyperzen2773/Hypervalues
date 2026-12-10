@@ -128,6 +128,49 @@ const within = (promise, ms, what) => Promise.race([promise, new Promise((_, rej
     await unknownEdit.run();
     check('description: an id such as constructor with a category does not break the page either (the picture is made from the name)', unknownEdit.errors.length === 0 && /coming soon/.test(text(unknownEdit.byId('ideology-description'))), unknownEdit.errors[0] && unknownEdit.errors[0].slice(0, 300));
 
+    // ----- pick.html (custom mode): the same tiles, the same list and the same search as the page of all values
+    {
+        const cat = pickCats[0];
+        const all = openPage({ html: 'values.html', input: input() });
+        await all.run();
+        const pick = openPage({ html: 'pick.html', search: '?cat=' + cat, input: input(), store: { hvMode: 'custom' } });
+        await pick.run();
+        check('pick: no script of the page fails', pick.errors.length === 0, pick.errors[0] && pick.errors[0].slice(0, 300));
+        const tiles = pick.byId('values-container').querySelectorAll('.values-flex-container .result-item');
+        const shape = tile => tile.children.map(c => c.tagName + '.' + c.className).join(' ');
+        const reference = all.byId('values-container').querySelectorAll('.values-flex-container .result-item')[0];
+        check('pick: one tile for each value of the category', tiles.length === valuesOf[cat].length, tiles.length + ' / ' + valuesOf[cat].length);
+        check('pick: a tile is made like a tile of the page of all values (picture and name)', tiles.length > 0 && tiles.every(tile => shape(tile) === shape(reference)), tiles[0] && shape(tiles[0]) + ' / ' + shape(reference));
+        check('pick: the list has the id and the classes that give the tiles their look on phones', !!pick.byId('values-container') && tiles.every(tile => !tile.style.width && !tile.style.maxWidth) && !pick.byId('values-container').querySelector('.values-flex-container').style.cssText);
+        const field = pick.ctx.document.querySelector('.hv-search');
+        check('pick: there is a search field', !!field);
+        if (field) {
+            field.value = text(tiles[0]).slice(0, 4);
+            field.oninput();
+            const shown = tiles.filter(tile => tile.style.display !== 'none');
+            check('pick: the search keeps the tiles whose name has the words', shown.length >= 1 && shown.includes(tiles[0]) && shown.length <= tiles.length, String(shown.length));
+        }
+    }
+
+    // ----- editor.html: adding a category with the title of a removed one brings that one back (and adds nothing)
+    {
+        const hidden = categories[categories.length - 1];
+        const title = bundle.record.entries.find(e => e.kind === 'category' && e.data.id === hidden).data.title;
+        const pack = { format: 'hypervalues-pack', version: 1, name: 'My pack', categories: { add: {}, rename: {}, remove: [hidden] }, tree: {}, values: { add: {}, edit: {}, remove: [] }, ideologies: { add: {}, edit: {}, remove: [] } };
+        const editor = openPage({ html: 'editor.html', input: input(), store: { hvMode: 'custom', hvPack: JSON.stringify(pack) } });
+        editor.ctx.HV_NO_PACK = true;      // what the inline script of editor.html sets (the imitation does not run inline scripts)
+        await editor.run();
+        const field = editor.ctx.document.querySelectorAll('input').find(node => node.getAttribute('aria-label') === 'Add new category');
+        check('editor: the field to add a category is there', !!field && editor.errors.length === 0, editor.errors[0] && editor.errors[0].slice(0, 300));
+        if (field) {
+            field.value = title;
+            field.onchange();
+            const saved = JSON.parse(editor.store.hvPack);
+            check('editor: a category added with the title of a removed one brings it back and adds no second one',
+                saved.categories.remove.length === 0 && Object.keys(saved.categories.add).length === 0, JSON.stringify(saved.categories));
+        }
+    }
+
     // ----- values.html and ideologies.html: the search
     for (const [html, box] of [['values.html', 'values-container'], ['ideologies.html', 'ideologies-container']]) {
         const list = openPage({ html, input: input() });

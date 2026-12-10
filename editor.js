@@ -289,6 +289,9 @@
     const norm = text => String(text || '').trim().toLowerCase();
     const valueNameTaken = (text, exceptId) => allValues().some(v => v.id !== exceptId && !v.removed && norm(v.name) === norm(text));
     const categoryNameTaken = (text, exceptCat) => effCategories().some(c => c !== exceptCat && norm(catTitle(c)) === norm(text));
+    // A category with this title, a removed one too (adding a category with the title of a removed one brings that one back)
+    const categoryWithTitle = (text, exceptCat) => allCategories().find(c => c !== exceptCat && norm(catTitle(c)) === norm(text));
+    const restoreCategory = (pack, cat) => { pack.categories.remove = pack.categories.remove.filter(id => id !== cat); };
     const shorten = (text, n) => (text.length > n ? text.slice(0, n - 1) + '\u2026' : text);
 
     // ---------------------------------------------------------------------------------------------
@@ -564,13 +567,14 @@
             const text = add.value.trim();
             if (!text) return;
             if (categoryNameTaken(text, null)) { say('A category with this name already exists.', true); add.value = ''; return; }
-            change(pack => { pack.categories.add[newCategoryId(text)] = text; });
+            const removedOne = categoryWithTitle(text, null);
+            change(pack => { if (removedOne) restoreCategory(pack, removedOne); else pack.categories.add[newCategoryId(text)] = text; });
         };
         body.appendChild(add);
         const gone = allCategories().filter(isCatRemoved);
         if (gone.length) {
             const row = el('div', 'hv-pills');
-            gone.forEach(cat => row.appendChild(pill(catTitle(cat), false, () => change(pack => { pack.categories.remove = pack.categories.remove.filter(id => id !== cat); }), 'hv-removed')));
+            gone.forEach(cat => row.appendChild(pill(catTitle(cat), false, () => change(pack => restoreCategory(pack, cat)), 'hv-removed')));
             body.appendChild(row);
         }
     }
@@ -579,9 +583,9 @@
     // or a new one. The values are moved with the same edits the value page writes, so nothing else in the pack changes.
     const UNCATEGORIZED = 'Uncategorized';
     function uncategorizedFor(pack, except) {
-        const found = allCategories().find(c => c !== except && norm(catTitle(c)) === norm(UNCATEGORIZED));
+        const found = categoryWithTitle(UNCATEGORIZED, except);
         if (found) {
-            pack.categories.remove = pack.categories.remove.filter(id => id !== found);
+            restoreCategory(pack, found);
             return found;
         }
         const id = newCategoryId(UNCATEGORIZED);
