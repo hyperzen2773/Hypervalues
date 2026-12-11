@@ -26,7 +26,8 @@
     let codec = null, pack = null;
     const items = () => codec || (typeof HVItems !== 'undefined' ? HVItems : null);
     const cleaner = () => pack || (typeof HVPack !== 'undefined' ? HVPack : null);
-    function useCodec(c, p) { codec = c; pack = p; }
+    let packLinks = null;
+    function useCodec(c, p, l) { codec = c; pack = p; packLinks = l; }
 
     const questionErrors = (q, where, ids) => {
         const errors = [];
@@ -141,6 +142,13 @@
     // A line that cannot be read or is not valid is left out and listed in "failed"; the rest is kept.
     function addCode(record, code, number) {
         const got = items().decode(code);
+        if (got.error) {
+            // a line may also be a pack link: it is listed, and opened in the Custom Pages
+            const links = packLinks || (typeof HVLink !== 'undefined' ? HVLink : null);
+            let found = null;
+            try { found = links && links.decode(code); } catch (e) { found = null; }
+            if (found && found.pack && !found.errors.length) { record.entries.push({ kind: 'pack', data: { name: found.pack.name || 'Pack' }, code }); return; }
+        }
         if (got.error) { record.failed.push({ line: number, message: got.error }); return; }
         const errors = validateItem(got.kind, got.data);
         if (errors.length) { record.failed.push({ line: number, message: got.kind + ': ' + errors[0] }); return; }

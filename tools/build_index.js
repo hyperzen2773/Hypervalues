@@ -11,13 +11,14 @@ function indexOf(entries, names) {
         details[key] = HVData.detailOf(e.data, names);
         const svg = e.kind === 'icon' ? e.data.svg : e.kind === 'value' && (icons[e.data.id] || e.data.icon);
         if (svg) { const id = HVData.keyOf(svg); pictures[id] = svg; row.push(id); }
+        if (e.kind === 'pack') row.push(null, e.code);
         return row;
     });
     return { items, pictures, details };
 }
 module.exports = { indexOf };
 if (require.main === module) {
-    HVExt.useCodec(kit.HVItems, kit.HVPack);
+    HVExt.useCodec(kit.HVItems, kit.HVPack, kit.HVLink);
     const dir = process.argv[2], out = path.join(dir, 'preview');
     fs.rmSync(out, { recursive: true, force: true });
     fs.mkdirSync(out);

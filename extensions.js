@@ -193,16 +193,18 @@
     }
 
     // ----- single links: every link of what is chosen can be unticked
-    const KINDS = [['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
-    let tab = KINDS[0][0], shown = [];
+    const KINDS = [['pack', 'Packs'], ['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
+    let tab = 'value', shown = [];
     const indexes = {}, extra = new Set(); // extra: what is ticked in a list that is neither the main one nor downloaded
     const main = () => (registry.find(x => x.status === 'reviewed') || {}).url;
     const selectedByDefault = url => url === main() || chosen.some(x => x.url === url);
-    const isOn = (item, gone) => selectedByDefault(item.url) ? !gone.has(item.key) : extra.has(item.key);
+    const mainOn = gone => (indexes[main()] || []).some(row => !gone.has(row[0]));
+    const isOn = (item, gone) => item.core ? mainOn(gone) : selectedByDefault(item.url) ? !gone.has(item.key) : extra.has(item.key);
     // everything that can be chosen: the index of each listed file, and what was downloaded from any other link
     async function items() {
         const all = [];
-        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href, more: new URL('preview/' + key + '.json', url).href })));
+        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture, code]) => all.push({ url, key, kind, code, name, picture: picture && new URL('preview/' + picture + '.svg', url).href, more: new URL('preview/' + key + '.json', url).href })));
+        if (indexes[main()]) all.unshift({ url: main(), key: 'core', kind: 'pack', core: true, name: 'HyperValues Core', lines: ['The main set: ' + indexes[main()].length + ' links.'] });
         for (const source of chosen.filter(x => !indexes[x.url])) {
             const record = await HVData.getRecord(source.url).catch(() => null);
             (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon, lines: HVData.detailOf(e.data, HVData.namesOf(record.entries)) }));
@@ -237,7 +239,10 @@
     }
     function toggle(item, tile) {
         const gone = new Set(HVData.off()), on = !isOn(item, gone);
-        if (!selectedByDefault(item.url)) { if (on) extra.add(item.key); else extra.delete(item.key); }
+        if (item.core) {
+            indexes[main()].forEach(([key]) => { if (on) gone.delete(key); else gone.add(key); });
+            if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
+        } else if (!selectedByDefault(item.url)) { if (on) extra.add(item.key); else extra.delete(item.key); }
         else {
             if (on) gone.delete(item.key); else gone.add(item.key);
             if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
@@ -247,15 +252,19 @@
         renderContinue();
     }
     function pickButton(item, tile, on) {
+        if (item.code) return HVUI.round('go', 'Open in the Custom Pages: ' + item.name, () => { location.href = 'pack.html#' + item.code; }, true);
         const b = HVUI.round(on ? 'check' : 'plus', (on ? 'Take out ' : 'Put in ') + item.name, () => toggle(item, tile), true);
         b.setAttribute('aria-pressed', String(on));
         return b;
     }
     // the files that something is ticked in and that are not here yet
-    const missing = () => registry.map(x => x.url).filter(url => !meta(url) && (url === main() ? !chosen.length : (indexes[url] || []).some(row => extra.has(row[0]))));
+    const missing = () => registry.map(x => x.url).filter(url => !meta(url) && (url === main() ? !chosen.length && (!indexes[url] || mainOn(new Set(HVData.off()))) : (indexes[url] || []).some(row => extra.has(row[0]))));
     function renderContinue() {
         const ready = chosen.length > 0 && chosen.every(item => meta(item.url));
-        $('continue').style.display = ready || missing().length ? '' : 'none';
+        const gone = new Set(HVData.off());
+        // with everything taken out there is nothing to use
+        const any = !indexes[main()] || mainOn(gone) || extra.size > 0 || chosen.some(x => x.url !== main() && (indexes[x.url] ? indexes[x.url].some(row => !gone.has(row[0])) : true));
+        $('continue').style.display = (ready || missing().length) && any ? '' : 'none';
     }
     async function downloadTicked() {
         for (const url of missing()) {
@@ -282,7 +291,7 @@
         const section = el('div', 'category-section'), flex = el('div', 'values-flex-container');
         seen.disconnect();
         const tiles = all.filter(item => tab.split(' ').includes(item.kind)).map(item => {
-            const on = isOn(item, gone);
+            const on = item.code ? true : isOn(item, gone);
             const tile = el('div', 'result-item' + (on ? '' : ' hv-set-aside')), open = el('a');
             open.href = '#';
             open.style.cssText = 'display:contents;color:inherit;text-decoration:none';
@@ -297,6 +306,10 @@
             const name = el('p', 'result-text');
             setName(name, item.name);
             open.appendChild(name);
+            const source = registry.find(x => x.url === item.url);
+            const tag = el('span', 'hv-caption', item.url === main() ? 'Core' : source ? 'Community' : 'Added');
+            tag.style.cssText = 'font-size:0.65rem;margin:0 0 4px;border:1px solid var(--card-border);border-radius:8px;padding:0 6px';
+            tile.appendChild(tag);
             tile.appendChild(pickButton(item, tile, on));
             tile.dataset.find = item.name.toLowerCase();
             flex.appendChild(tile);
