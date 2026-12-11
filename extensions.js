@@ -104,7 +104,6 @@
         try { await HVData.reload(); } catch (e) { /* the page shows what it has */ }
         renderChosen();
         renderConflicts();
-        renderListed();
         await renderItems();
     }
     async function move(at, step) {
@@ -198,11 +197,12 @@
     const KINDS = [['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
     let tab = KINDS[0][0], shown = [];
     const label = d => d.name || d.title || (d.ideology && d.ideology + ' / ' + d.value) || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
-    function keep(codes, on) {
-        const gone = new Set(HVData.off());
-        codes.forEach(code => on ? gone.delete(code) : gone.add(code));
-        if (!HVData.setOff(Array.from(gone))) say('Your browser could not keep the choice.', true);
-        else HVData.reload().then(renderItems);
+    function toggle(code, tile) {
+        const gone = new Set(HVData.off()), out = !gone.has(code);
+        if (out) gone.add(code); else gone.delete(code);
+        if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
+        tile.classList.toggle('hv-set-aside', out);
+        tile.setAttribute('aria-pressed', String(!out));
     }
     async function renderItems() {
         const records = await Promise.all(chosen.map(x => HVData.getRecord(x.url).catch(() => null)));
@@ -210,29 +210,34 @@
         $('picker').style.display = entries.length ? '' : 'none';
         $('kinds').textContent = '';
         KINDS.forEach(([kind, name]) => {
-            const b = button(name, () => { tab = kind; renderItems(); });
-            b.setAttribute('aria-pressed', String(kind === tab));
-            b.style.cssText = 'flex:0 0 auto' + (kind === tab ? ';outline:2px solid var(--text-dim)' : '');
+            const b = button('', () => { tab = kind; renderItems(); }, 'hv-bar-item' + (kind === tab ? ' hv-on' : ''));
+            b.appendChild(el('span', '', name));
             $('kinds').appendChild(b);
         });
-        const gone = new Set(HVData.off()), query = $('find').value.trim().toLowerCase();
-        const at = $('items').scrollTop;
-        $('items').textContent = '';
-        shown = entries.filter(e => tab.split(' ').includes(e.kind) && label(e.data).toLowerCase().includes(query));
-        shown.forEach(e => {
-            const row = el('label'), box = el('input');
-            row.style.cssText = 'display:flex;gap:10px;padding:8px 0';
-            box.type = 'checkbox';
-            box.checked = !gone.has(e.code);
-            box.onchange = () => keep([e.code], box.checked);
-            row.append(box, el('span', '', label(e.data)));
-            $('items').appendChild(row);
+        const pictures = {};
+        entries.forEach(e => { if (e.kind === 'icon') pictures[e.data.value] = e.data.svg; });
+        const gone = new Set(HVData.off());
+        const section = el('div', 'category-section'), flex = el('div', 'values-flex-container');
+        const tiles = entries.filter(e => tab.split(' ').includes(e.kind)).map(e => {
+            const tile = el('a', 'result-item' + (gone.has(e.code) ? ' hv-set-aside' : ''));
+            tile.href = '#';
+            tile.style.cssText = 'text-decoration:none;color:inherit';
+            tile.setAttribute('role', 'button');
+            tile.setAttribute('aria-pressed', String(!gone.has(e.code)));
+            tile.onclick = event => { event.preventDefault(); toggle(e.code, tile); };
+            const svg = e.kind === 'icon' ? e.data.svg : e.kind === 'value' && (pictures[e.data.id] || e.data.icon);
+            if (svg) { const img = el('img', 'result-icon'); img.src = HVData.svgUri(svg); img.alt = ''; tile.appendChild(img); }
+            const name = el('p', 'result-text'); setName(name, label(e.data)); tile.appendChild(name);
+            tile.dataset.find = label(e.data).toLowerCase();
+            flex.appendChild(tile);
+            return tile;
         });
-        $('items').scrollTop = at;
+        section.appendChild(flex);
+        $('values-container').textContent = '';
+        $('values-container').appendChild(section);
+        hvAddSearch(flex, tiles, []);
+        fitNames($('values-container'));
     }
-    $('find').oninput = renderItems;
-    $('all').onclick = () => keep(shown.map(e => e.code), true);
-    $('none').onclick = () => keep(shown.map(e => e.code), false);
 
     // ----- conflicts: two extensions give the same value id or ideology name
     function renderConflicts() {
@@ -271,14 +276,6 @@
     }
 
     // ----- the list of extensions that people have sent in
-    function renderListed() {
-        const holder = $('listed');
-        holder.textContent = '';
-        const rest = registry.filter(x => !chosen.some(c => c.url === x.url));
-        if (!rest.length) holder.appendChild(el('p', 'hv-caption', registry.length ? 'Everything listed is already chosen.' : 'The list could not be read.'));
-        rest.forEach(x => holder.appendChild(card({ name: x.name, description: x.description, url: x.url }, [button('Look', () => offer(x.url))], x.status === 'reviewed' ? 'Reviewed' : 'Not reviewed')));
-    }
-
     $('add-link').onclick = () => { const url = $('link').value.trim(); if (url) offer(url); };
     $('link').onkeydown = event => { if (event.key === 'Enter') $('add-link').click(); };
     $('continue').onclick = () => { location.href = back; };
@@ -292,11 +289,10 @@
             const data = await res.json();
             registry = Array.isArray(data.extensions) ? data.extensions.filter(x => x && typeof x.url === 'string' && typeof x.name === 'string') : [];
         } catch (e) { registry = []; }
-        renderListed();
         const main = !chosen.length && registry.find(x => x.status === 'reviewed');
         if (main) {
-            $('start').style.display = '';
-            $('start').onclick = async () => { await offer(main.url); if (preview) await confirmAdd(preview.url); if (chosen.length) $('start').style.display = 'none'; };
+            $('download').style.display = '';
+            $('download').onclick = async () => { await offer(main.url); if (preview) await confirmAdd(preview.url); if (chosen.length) $('download').style.display = 'none'; };
         }
         await renderItems();
         // chosen but not downloaded (the browser lost the files): download again
@@ -307,6 +303,6 @@
         try { localStorage.setItem('hv_probe', '1'); localStorage.removeItem('hv_probe'); } catch (e) { keeps = false; }
         if (!keeps) say('This browser does not let the page keep anything, so your extensions and answers are lost when the page is closed. Try another browser, or leave private mode.', true);
         else if (add) await offer(add);
-        
+
     })();
 })();

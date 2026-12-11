@@ -305,7 +305,7 @@ const HVData = (function () {
         });
     }
 
-    const api = { merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
+    const api = { svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
 
     // reads the chosen extensions and fills the tables
     function load() {
