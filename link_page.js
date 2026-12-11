@@ -7,7 +7,7 @@
 
     const say = (message, bad) => { const s = $('status'); s.textContent = message || ''; s.style.color = bad ? 'var(--error, #e5534b)' : ''; };
     const el = (tag, text) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n; };
-    const NAMES = { extension: 'An extension', category: 'A category', value: 'A value', icon: 'The picture of a value', ideology: 'An ideology', questions: 'The questions of a category', question: 'A question', order: 'The order of groups', description: 'A text', stance: 'A stance', collection: 'A collection of links' };
+    const NAMES = { extension: 'An extension', category: 'A category', value: 'A value', icon: 'The picture of a value', ideology: 'An ideology', questions: 'The questions of a category', question: 'A question', order: 'The order of groups', description: 'A text', stance: 'A stance' };
 
     function show(kind, data, code) {
         const holder = $('result');

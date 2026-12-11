@@ -80,7 +80,7 @@
     function renderChosen() {
         const holder = $('chosen');
         holder.textContent = '';
-        if (!chosen.length) holder.appendChild(el('p', 'hv-caption', 'Nothing is chosen yet. Choose at least one extension below to use the site.'));
+        if (!chosen.length) holder.appendChild(el('p', 'hv-caption', 'Nothing is downloaded yet.'));
         chosen.forEach((item, at) => {
             const m = meta(item.url);
             const info = m ? { name: m.name, description: m.description, author: m.author, license: m.license, counts: m.values + ' values, ' + m.ideologies + ' ideologies', url: /^local:/.test(item.url) ? '' : item.url } : { name: item.url, url: item.url };
@@ -104,7 +104,7 @@
         try { await HVData.reload(); } catch (e) { /* the page shows what it has */ }
         renderChosen();
         renderConflicts();
-        renderListed();
+        await renderItems();
     }
     async function move(at, step) {
         const next = chosen.slice();
@@ -193,6 +193,95 @@
         busy = false;
     }
 
+    // ----- single links: every link of what is chosen can be unticked
+    const KINDS = [['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
+    let tab = KINDS[0][0], shown = [];
+    const indexes = {}, extra = new Set(); // extra: what is ticked in a list that is neither the main one nor downloaded
+    const main = () => (registry.find(x => x.status === 'reviewed') || {}).url;
+    const selectedByDefault = url => url === main() || chosen.some(x => x.url === url);
+    const isOn = (item, gone) => selectedByDefault(item.url) ? !gone.has(item.key) : extra.has(item.key);
+    // everything that can be chosen: the index of each listed file, and what was downloaded from any other link
+    async function items() {
+        const all = [];
+        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href })));
+        for (const source of chosen.filter(x => !indexes[x.url])) {
+            const record = await HVData.getRecord(source.url).catch(() => null);
+            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon }));
+        }
+        return all;
+    }
+    // a picture is fetched only when its tile comes on screen
+    const seen = new IntersectionObserver(found => found.forEach(x => {
+        if (!x.isIntersecting) return;
+        seen.unobserve(x.target);
+        fetch(x.target.dataset.src).then(r => r.ok ? r.text() : Promise.reject()).then(svg => { x.target.src = HVData.svgUri(svg); }).catch(() => {});
+    }), { rootMargin: '200px' });
+    function toggle(item, tile) {
+        const gone = new Set(HVData.off()), on = !isOn(item, gone);
+        if (!selectedByDefault(item.url)) { if (on) extra.add(item.key); else extra.delete(item.key); }
+        else {
+            if (on) gone.delete(item.key); else gone.add(item.key);
+            if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
+        }
+        tile.classList.toggle('hv-set-aside', !on);
+        tile.setAttribute('aria-pressed', String(on));
+        renderDownload();
+    }
+    // the files that something is ticked in and that are not here yet
+    const missing = () => registry.map(x => x.url).filter(url => !meta(url) && (url === main() ? !chosen.length : (indexes[url] || []).some(row => extra.has(row[0]))));
+    function renderDownload() { $('download').style.display = missing().length ? '' : 'none'; }
+    async function downloadTicked() {
+        for (const url of missing()) {
+            if (url !== main()) {
+                const gone = new Set(HVData.off());
+                indexes[url].forEach(([key]) => { if (extra.has(key)) gone.delete(key); else gone.add(key); });
+                HVData.setOff(Array.from(gone));
+            }
+            await offer(url);
+            if (preview) await confirmAdd(preview.url);
+        }
+        renderDownload();
+    }
+    async function renderItems() {
+        const all = await items();
+        $('picker').style.display = all.length ? '' : 'none';
+        $('kinds').textContent = '';
+        KINDS.forEach(([kind, name]) => {
+            const b = button('', () => { tab = kind; renderItems(); }, 'hv-bar-item' + (kind === tab ? ' hv-on' : ''));
+            b.appendChild(el('span', '', name));
+            $('kinds').appendChild(b);
+        });
+        const gone = new Set(HVData.off());
+        const section = el('div', 'category-section'), flex = el('div', 'values-flex-container');
+        seen.disconnect();
+        const tiles = all.filter(item => tab.split(' ').includes(item.kind)).map(item => {
+            const on = isOn(item, gone);
+            const tile = el('a', 'result-item' + (on ? '' : ' hv-set-aside'));
+            tile.href = '#';
+            tile.style.cssText = 'text-decoration:none;color:inherit';
+            tile.setAttribute('role', 'button');
+            tile.setAttribute('aria-pressed', String(on));
+            tile.onclick = event => { event.preventDefault(); toggle(item, tile); };
+            if (item.picture || item.svg) {
+                const img = el('img', 'result-icon');
+                img.alt = '';
+                if (item.svg) img.src = HVData.svgUri(item.svg); else { img.dataset.src = item.picture; seen.observe(img); }
+                tile.appendChild(img);
+            }
+            const name = el('p', 'result-text');
+            setName(name, item.name);
+            tile.appendChild(name);
+            tile.dataset.find = item.name.toLowerCase();
+            flex.appendChild(tile);
+            return tile;
+        });
+        section.appendChild(flex);
+        $('values-container').textContent = '';
+        $('values-container').appendChild(section);
+        hvAddSearch(flex, tiles, []);
+        fitNames($('values-container'));
+    }
+
     // ----- conflicts: two extensions give the same value id or ideology name
     function renderConflicts() {
         const holder = $('conflicts');
@@ -230,14 +319,6 @@
     }
 
     // ----- the list of extensions that people have sent in
-    function renderListed() {
-        const holder = $('listed');
-        holder.textContent = '';
-        const rest = registry.filter(x => !chosen.some(c => c.url === x.url));
-        if (!rest.length) holder.appendChild(el('p', 'hv-caption', registry.length ? 'Everything listed is already chosen.' : 'The list could not be read.'));
-        rest.forEach(x => holder.appendChild(card({ name: x.name, description: x.description, url: x.url }, [button('Look', () => offer(x.url))], x.status === 'reviewed' ? 'Reviewed' : 'Not reviewed')));
-    }
-
     $('add-link').onclick = () => { const url = $('link').value.trim(); if (url) offer(url); };
     $('link').onkeydown = event => { if (event.key === 'Enter') $('add-link').click(); };
     $('continue').onclick = () => { location.href = back; };
@@ -251,7 +332,10 @@
             const data = await res.json();
             registry = Array.isArray(data.extensions) ? data.extensions.filter(x => x && typeof x.url === 'string' && typeof x.name === 'string') : [];
         } catch (e) { registry = []; }
-        renderListed();
+        await Promise.all(registry.map(x => fetch(x.url.replace(/\.txt$/, '.index.json')).then(r => r.ok ? r.json() : Promise.reject()).then(rows => { indexes[x.url] = rows; }).catch(() => {})));
+        $('download').onclick = downloadTicked;
+        renderDownload();
+        await renderItems();
         // chosen but not downloaded (the browser lost the files): download again
         for (const item of chosen.filter(x => !meta(x.url))) await update(item.url);
         const add = params.get('add');
@@ -260,6 +344,6 @@
         try { localStorage.setItem('hv_probe', '1'); localStorage.removeItem('hv_probe'); } catch (e) { keeps = false; }
         if (!keeps) say('This browser does not let the page keep anything, so your extensions and answers are lost when the page is closed. Try another browser, or leave private mode.', true);
         else if (add) await offer(add);
-        else if (!chosen.length) say('Choose at least one extension to start.');
+
     })();
 })();

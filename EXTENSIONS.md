@@ -35,7 +35,6 @@ HyperValues has no data of its own. Its values, ideologies, categories and quest
 | `order` | `groups` | `[ { "name", "ideologies": [ names ] } ]`: the order of the groups and of the ideologies in them. Without it, the order of the lines. |
 | `description` | `name`, `text` | The text of a value or an ideology, or of another name (it replaces the one that came with it). |
 | `stance` | `ideology` (a name), `value` (an id), `score` | Changes one stance of an ideology of the same extension; 0 takes it away. |
-| `collection` | `codes` | Other links, as one link (a line may stand for many). |
 
 The order of the lines is the order the site shows things in.
 

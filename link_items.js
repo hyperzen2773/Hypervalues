@@ -19,9 +19,8 @@
 //   order       groups [ { name, ideologies } ]
 //   description name, text                                        (the text of a value or an ideology, or of another name)
 //   stance      ideology (a name), value (an id), score           (changes one stance; 0 takes it away)
-//   collection  codes [ ... ]                                     (other links, as one link)
 const HVItems = (function () {
-    const KINDS = ['extension', 'category', 'value', 'icon', 'ideology', 'questions', 'question', 'order', 'description', 'stance', 'collection'];
+    const KINDS = ['extension', 'category', 'value', 'icon', 'ideology', 'questions', 'question', 'order', 'description', 'stance'];
 
     function encode(kind, data) {
         if (!KINDS.includes(kind)) return null;

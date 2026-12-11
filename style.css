@@ -1085,7 +1085,7 @@ a:hover {
 .hv-add-bubble::before, .hv-plus::before { margin-right: 6px; }
 .hv-removed { opacity: 0.4; }
 /* a tile that is set aside (a value already added, one only guessed): the picture is dimmed, the name stays as easy to read as the rest */
-.hv-set-aside .result-icon { opacity: 0.5; }
+.hv-set-aside .result-icon, .hv-set-aside .result-text:only-child { opacity: 0.5; }
 .hv-sel .result-icon { outline: 3px solid var(--text-primary); outline-offset: 5px; }
 .hv-sel .result-text { color: var(--text-primary); }
 .hv-hidden-file { display: none; }

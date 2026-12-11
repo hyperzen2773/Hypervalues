@@ -45,6 +45,24 @@ const HVData = (function () {
         return writeLocal(DECISIONS_KEY, JSON.stringify(all));
     }
 
+    // ---- the links the person unticked (everything else of a chosen file is used)
+    const OFF_KEY = 'hvOff';
+    function off() { try { const a = JSON.parse(readLocal(OFF_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function setOff(codes) { return writeLocal(OFF_KEY, JSON.stringify(codes)); }
+    // a link is remembered by this short key, which the index of a file of links gives too
+    function keyOf(code) {
+        let h = 2166136261;
+        for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(36) + '-' + code.length.toString(36);
+    }
+    const labelOf = d => d.name || d.title || (d.ideology && d.value && d.ideology + ' / ' + d.value) || d.ideology || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
+    // the records without those links; a category stays while a value that is used is in it
+    function without(records, codes) {
+        const gone = new Set(codes), needed = new Set();
+        records.forEach(r => (r.entries || []).forEach(e => { if (e.kind === 'value' && !gone.has(keyOf(e.code))) needed.add(e.data.category); }));
+        return records.map(r => Object.assign({}, r, { entries: (r.entries || []).filter(e => !gone.has(keyOf(e.code)) || (e.kind === 'category' && needed.has(e.data.id))) }));
+    }
+
     // ---- the files of each extension (large, so they are in IndexedDB)
     function openDb() {
         return new Promise((resolve, reject) => {
@@ -133,7 +151,8 @@ const HVData = (function () {
             if (typeof d.definition === 'string') t.descriptions[gid] = d.definition;
             if (typeof d.source === 'string') t.iconSources[gid] = d.source;
             const picture = entriesOf(x.record, 'icon').find(e => e.data.value === d.id);
-            if (picture) t.valueIcons[gid] = svgUri(picture.data.svg);
+            const svg = picture ? picture.data.svg : d.icon;
+            if (svg) t.valueIcons[gid] = svgUri(svg);
             c.counts[x.record.url] = (c.counts[x.record.url] || 0) + 1;
         });
     }
@@ -293,7 +312,7 @@ const HVData = (function () {
         });
     }
 
-    const api = { merge, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
+    const api = { keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
 
     // reads the chosen extensions and fills the tables
     function load() {
@@ -301,7 +320,7 @@ const HVData = (function () {
         return Promise.all(list.map(item => getRecord(item.url).then(record => ({ item, record }), () => ({ item, record: null })))).then(found => {
             const records = [], missing = [];
             found.forEach(({ item, record }) => { if (record) records.push(record); else missing.push(item); });
-            fill(merge(records, decisions()));
+            fill(merge(without(records, off()), decisions()));
             api.missing = missing;
             api.state = records.length && !missing.length ? 'ok' : (missing.length ? 'missing' : 'none');
             return api.state;
