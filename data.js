@@ -56,6 +56,23 @@ const HVData = (function () {
         return (h >>> 0).toString(36) + '-' + code.length.toString(36);
     }
     const labelOf = d => d.name || d.title || (d.ideology && d.value && d.ideology + ' / ' + d.value) || d.ideology || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
+    // the lines of the details window; the index writes the same ones
+    function namesOf(entries) {
+        const names = Object.create(null);
+        entries.forEach(e => { if (e.kind === 'category') names[e.data.id] = e.data.title; if (e.kind === 'value') names[e.data.id] = e.data.name; });
+        return names;
+    }
+    function detailOf(data, names) {
+        const plain = ['definition', 'description', 'text', 'ideologies'], labels = { category: 'Category', group: 'Group', source: 'Source', value: 'Value', ideology: 'Ideology' };
+        const walk = (v, k, top) => {
+            if (v === null || v === undefined || v === '') return [];
+            if (typeof v === 'object') return Object.keys(v).filter(n => !['id', 'next', 'icon', 'svg', 'color'].includes(n) && !(top && (n === 'name' || n === 'title')))
+                .reduce((all, n) => all.concat(walk(v[n], Array.isArray(v) ? k : n, false)), []);
+            const shown = typeof v === 'number' && v > 0 ? '+' + v : String((names && names[v]) || v);
+            return [plain.includes(k) || k === 'name' || k === 'title' ? shown : (labels[k] || (names && names[k]) || k) + ': ' + shown];
+        };
+        return walk(data, '', true);
+    }
     // the records without those links; a category stays while a value that is used is in it
     function without(records, codes) {
         const gone = new Set(codes), needed = new Set();
@@ -312,7 +329,7 @@ const HVData = (function () {
         });
     }
 
-    const api = { keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
+    const api = { namesOf, detailOf, keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
 
     // reads the chosen extensions and fills the tables
     function load() {

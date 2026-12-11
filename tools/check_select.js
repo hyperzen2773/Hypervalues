@@ -12,4 +12,8 @@ assert.ok(HVExt.validateItem('value', { id: 'a', category: 'k', name: 'A', icon:
 assert.ok(HVExt.validateItem('collection', { codes: ['x'] }).length, 'collection is gone');
 const built = require('./build_index.js').indexOf(record.entries);
 assert.deepStrictEqual(built.items.map(r => r.slice(1).join()), ['category,K', 'value,A,' + HVData.keyOf('<svg/>'), 'value,B']);
+assert.deepStrictEqual(Array.from(HVData.detailOf({ id: 'a', name: 'A', category: 'k', description: 'Text', stances: { v: 0.5 } }, { k: 'Kind', v: 'Vee' })), ['Category: Kind', 'Text', 'Vee: +0.5']);
+const kit = require('./linkkit.js');
+HVExt.useCodec(kit.HVItems, kit.HVPack, kit.HVLink);
+assert.deepStrictEqual(HVExt.readFileSync('x', 'not-a-link').entries.length, 0, 'a broken line is still refused');
 console.log('select: ok');
