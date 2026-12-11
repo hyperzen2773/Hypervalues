@@ -49,11 +49,18 @@ const HVData = (function () {
     const OFF_KEY = 'hvOff';
     function off() { try { const a = JSON.parse(readLocal(OFF_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
     function setOff(codes) { return writeLocal(OFF_KEY, JSON.stringify(codes)); }
+    // a link is remembered by this short key, which the index of a file of links gives too
+    function keyOf(code) {
+        let h = 2166136261;
+        for (let i = 0; i < code.length; i++) h = Math.imul(h ^ code.charCodeAt(i), 16777619);
+        return (h >>> 0).toString(36) + '-' + code.length.toString(36);
+    }
+    const labelOf = d => d.name || d.title || (d.ideology && d.value && d.ideology + ' / ' + d.value) || d.ideology || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
     // the records without those links; a category stays while a value that is used is in it
     function without(records, codes) {
         const gone = new Set(codes), needed = new Set();
-        records.forEach(r => (r.entries || []).forEach(e => { if (e.kind === 'value' && !gone.has(e.code)) needed.add(e.data.category); }));
-        return records.map(r => Object.assign({}, r, { entries: (r.entries || []).filter(e => !gone.has(e.code) || (e.kind === 'category' && needed.has(e.data.id))) }));
+        records.forEach(r => (r.entries || []).forEach(e => { if (e.kind === 'value' && !gone.has(keyOf(e.code))) needed.add(e.data.category); }));
+        return records.map(r => Object.assign({}, r, { entries: (r.entries || []).filter(e => !gone.has(keyOf(e.code)) || (e.kind === 'category' && needed.has(e.data.id))) }));
     }
 
     // ---- the files of each extension (large, so they are in IndexedDB)
@@ -305,7 +312,7 @@ const HVData = (function () {
         });
     }
 
-    const api = { svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
+    const api = { keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
 
     // reads the chosen extensions and fills the tables
     function load() {

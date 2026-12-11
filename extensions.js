@@ -196,39 +196,82 @@
     // ----- single links: every link of what is chosen can be unticked
     const KINDS = [['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
     let tab = KINDS[0][0], shown = [];
-    const label = d => d.name || d.title || (d.ideology && d.ideology + ' / ' + d.value) || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
-    function toggle(code, tile) {
-        const gone = new Set(HVData.off()), out = !gone.has(code);
-        if (out) gone.add(code); else gone.delete(code);
-        if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
-        tile.classList.toggle('hv-set-aside', out);
-        tile.setAttribute('aria-pressed', String(!out));
+    const indexes = {}, extra = new Set(); // extra: what is ticked in a list that is neither the main one nor downloaded
+    const main = () => (registry.find(x => x.status === 'reviewed') || {}).url;
+    const selectedByDefault = url => url === main() || chosen.some(x => x.url === url);
+    const isOn = (item, gone) => selectedByDefault(item.url) ? !gone.has(item.key) : extra.has(item.key);
+    // everything that can be chosen: the index of each listed file, and what was downloaded from any other link
+    async function items() {
+        const all = [];
+        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href })));
+        for (const source of chosen.filter(x => !indexes[x.url])) {
+            const record = await HVData.getRecord(source.url).catch(() => null);
+            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon }));
+        }
+        return all;
+    }
+    // a picture is fetched only when its tile comes on screen
+    const seen = new IntersectionObserver(found => found.forEach(x => {
+        if (!x.isIntersecting) return;
+        seen.unobserve(x.target);
+        fetch(x.target.dataset.src).then(r => r.ok ? r.text() : Promise.reject()).then(svg => { x.target.src = HVData.svgUri(svg); }).catch(() => {});
+    }), { rootMargin: '200px' });
+    function toggle(item, tile) {
+        const gone = new Set(HVData.off()), on = !isOn(item, gone);
+        if (!selectedByDefault(item.url)) { if (on) extra.add(item.key); else extra.delete(item.key); }
+        else {
+            if (on) gone.delete(item.key); else gone.add(item.key);
+            if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
+        }
+        tile.classList.toggle('hv-set-aside', !on);
+        tile.setAttribute('aria-pressed', String(on));
+        renderDownload();
+    }
+    // the files that something is ticked in and that are not here yet
+    const missing = () => registry.map(x => x.url).filter(url => !meta(url) && (url === main() ? !chosen.length : (indexes[url] || []).some(row => extra.has(row[0]))));
+    function renderDownload() { $('download').style.display = missing().length ? '' : 'none'; }
+    async function downloadTicked() {
+        for (const url of missing()) {
+            if (url !== main()) {
+                const gone = new Set(HVData.off());
+                indexes[url].forEach(([key]) => { if (extra.has(key)) gone.delete(key); else gone.add(key); });
+                HVData.setOff(Array.from(gone));
+            }
+            await offer(url);
+            if (preview) await confirmAdd(preview.url);
+        }
+        renderDownload();
     }
     async function renderItems() {
-        const records = await Promise.all(chosen.map(x => HVData.getRecord(x.url).catch(() => null)));
-        const entries = records.flatMap(r => r ? r.entries : []);
-        $('picker').style.display = entries.length ? '' : 'none';
+        const all = await items();
+        $('picker').style.display = all.length ? '' : 'none';
         $('kinds').textContent = '';
         KINDS.forEach(([kind, name]) => {
             const b = button('', () => { tab = kind; renderItems(); }, 'hv-bar-item' + (kind === tab ? ' hv-on' : ''));
             b.appendChild(el('span', '', name));
             $('kinds').appendChild(b);
         });
-        const pictures = {};
-        entries.forEach(e => { if (e.kind === 'icon') pictures[e.data.value] = e.data.svg; });
         const gone = new Set(HVData.off());
         const section = el('div', 'category-section'), flex = el('div', 'values-flex-container');
-        const tiles = entries.filter(e => tab.split(' ').includes(e.kind)).map(e => {
-            const tile = el('a', 'result-item' + (gone.has(e.code) ? ' hv-set-aside' : ''));
+        seen.disconnect();
+        const tiles = all.filter(item => tab.split(' ').includes(item.kind)).map(item => {
+            const on = isOn(item, gone);
+            const tile = el('a', 'result-item' + (on ? '' : ' hv-set-aside'));
             tile.href = '#';
             tile.style.cssText = 'text-decoration:none;color:inherit';
             tile.setAttribute('role', 'button');
-            tile.setAttribute('aria-pressed', String(!gone.has(e.code)));
-            tile.onclick = event => { event.preventDefault(); toggle(e.code, tile); };
-            const svg = e.kind === 'icon' ? e.data.svg : e.kind === 'value' && (pictures[e.data.id] || e.data.icon);
-            if (svg) { const img = el('img', 'result-icon'); img.src = HVData.svgUri(svg); img.alt = ''; tile.appendChild(img); }
-            const name = el('p', 'result-text'); setName(name, label(e.data)); tile.appendChild(name);
-            tile.dataset.find = label(e.data).toLowerCase();
+            tile.setAttribute('aria-pressed', String(on));
+            tile.onclick = event => { event.preventDefault(); toggle(item, tile); };
+            if (item.picture || item.svg) {
+                const img = el('img', 'result-icon');
+                img.alt = '';
+                if (item.svg) img.src = HVData.svgUri(item.svg); else { img.dataset.src = item.picture; seen.observe(img); }
+                tile.appendChild(img);
+            }
+            const name = el('p', 'result-text');
+            setName(name, item.name);
+            tile.appendChild(name);
+            tile.dataset.find = item.name.toLowerCase();
             flex.appendChild(tile);
             return tile;
         });
@@ -289,11 +332,9 @@
             const data = await res.json();
             registry = Array.isArray(data.extensions) ? data.extensions.filter(x => x && typeof x.url === 'string' && typeof x.name === 'string') : [];
         } catch (e) { registry = []; }
-        const main = !chosen.length && registry.find(x => x.status === 'reviewed');
-        if (main) {
-            $('download').style.display = '';
-            $('download').onclick = async () => { await offer(main.url); if (preview) await confirmAdd(preview.url); if (chosen.length) $('download').style.display = 'none'; };
-        }
+        await Promise.all(registry.map(x => fetch(x.url.replace(/\.txt$/, '.index.json')).then(r => r.ok ? r.json() : Promise.reject()).then(rows => { indexes[x.url] = rows; }).catch(() => {})));
+        $('download').onclick = downloadTicked;
+        renderDownload();
         await renderItems();
         // chosen but not downloaded (the browser lost the files): download again
         for (const item of chosen.filter(x => !meta(x.url))) await update(item.url);
