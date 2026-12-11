@@ -95,8 +95,7 @@
             actions.push(twice('Remove', 'Tap again to remove', () => remove(item.url)));
             holder.appendChild(card(info, actions, !m ? 'Not downloaded in this browser yet.' : (local ? 'The links you added with “Add to my links”.' : (m.failed ? m.failed + ' links could not be read. Update tries again.' : ''))));
         });
-        const ready = chosen.length > 0 && chosen.every(item => meta(item.url));
-        $('continue').style.display = ready ? '' : 'none';
+        renderContinue();
         $('continue').textContent = back === 'results.html' ? 'Continue' : 'Back to the page';
         $('order-note').style.display = chosen.length > 1 ? '' : 'none';
     }
@@ -203,10 +202,10 @@
     // everything that can be chosen: the index of each listed file, and what was downloaded from any other link
     async function items() {
         const all = [];
-        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href })));
+        Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href, more: new URL('preview/' + key + '.json', url).href })));
         for (const source of chosen.filter(x => !indexes[x.url])) {
             const record = await HVData.getRecord(source.url).catch(() => null);
-            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon }));
+            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon, lines: HVData.detailOf(e.data) }));
         }
         return all;
     }
@@ -216,6 +215,26 @@
         seen.unobserve(x.target);
         fetch(x.target.dataset.src).then(r => r.ok ? r.text() : Promise.reject()).then(svg => { x.target.src = HVData.svgUri(svg); }).catch(() => {});
     }), { rootMargin: '200px' });
+    let folded = true, modal = null;
+    function closeModal() { if (!modal) return; modal.remove(); modal = null; HVUI.lockScroll(false); }
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
+    async function openDetails(item, picture) {
+        const lines = item.lines || await fetch(item.more).then(r => r.ok ? r.json() : Promise.reject()).catch(() => ['The details could not be loaded.']);
+        closeModal();
+        const wrap = el('div', 'hv-modal'), box = el('div', 'hv-modal-body');
+        wrap.setAttribute('role', 'dialog');
+        wrap.setAttribute('aria-modal', 'true');
+        wrap.setAttribute('aria-label', item.name);
+        wrap.onclick = event => { if (event.target === wrap) closeModal(); };
+        box.appendChild(HVUI.round('x', 'Close', closeModal, true));
+        if (picture && picture.src) { const img = el('img', 'result-icon'); img.src = picture.src; img.alt = ''; box.appendChild(img); }
+        box.appendChild(el('h2', '', item.name));
+        lines.forEach(line => { const p = el('p', '', line); p.style.overflowWrap = 'anywhere'; box.appendChild(p); });
+        wrap.appendChild(box);
+        document.body.appendChild(wrap);
+        HVUI.lockScroll(true);
+        modal = wrap;
+    }
     function toggle(item, tile) {
         const gone = new Set(HVData.off()), on = !isOn(item, gone);
         if (!selectedByDefault(item.url)) { if (on) extra.add(item.key); else extra.delete(item.key); }
@@ -224,12 +243,20 @@
             if (!HVData.setOff(Array.from(gone))) { say('Your browser could not keep the choice.', true); return; }
         }
         tile.classList.toggle('hv-set-aside', !on);
-        tile.setAttribute('aria-pressed', String(on));
-        renderDownload();
+        tile.replaceChild(pickButton(item, tile, on), tile.lastChild);
+        renderContinue();
+    }
+    function pickButton(item, tile, on) {
+        const b = HVUI.round(on ? 'check' : 'plus', (on ? 'Take out ' : 'Put in ') + item.name, () => toggle(item, tile), true);
+        b.setAttribute('aria-pressed', String(on));
+        return b;
     }
     // the files that something is ticked in and that are not here yet
     const missing = () => registry.map(x => x.url).filter(url => !meta(url) && (url === main() ? !chosen.length : (indexes[url] || []).some(row => extra.has(row[0]))));
-    function renderDownload() { $('download').style.display = missing().length ? '' : 'none'; }
+    function renderContinue() {
+        const ready = chosen.length > 0 && chosen.every(item => meta(item.url));
+        $('continue').style.display = ready || missing().length ? '' : 'none';
+    }
     async function downloadTicked() {
         for (const url of missing()) {
             if (url !== main()) {
@@ -240,7 +267,7 @@
             await offer(url);
             if (preview) await confirmAdd(preview.url);
         }
-        renderDownload();
+        renderContinue();
     }
     async function renderItems() {
         const all = await items();
@@ -256,26 +283,35 @@
         seen.disconnect();
         const tiles = all.filter(item => tab.split(' ').includes(item.kind)).map(item => {
             const on = isOn(item, gone);
-            const tile = el('a', 'result-item' + (on ? '' : ' hv-set-aside'));
-            tile.href = '#';
-            tile.style.cssText = 'text-decoration:none;color:inherit';
-            tile.setAttribute('role', 'button');
-            tile.setAttribute('aria-pressed', String(on));
-            tile.onclick = event => { event.preventDefault(); toggle(item, tile); };
+            const tile = el('div', 'result-item' + (on ? '' : ' hv-set-aside')), open = el('a');
+            open.href = '#';
+            open.style.cssText = 'display:contents;color:inherit;text-decoration:none';
+            open.onclick = event => { event.preventDefault(); openDetails(item, open.querySelector('img')); };
+            tile.appendChild(open);
             if (item.picture || item.svg) {
                 const img = el('img', 'result-icon');
                 img.alt = '';
                 if (item.svg) img.src = HVData.svgUri(item.svg); else { img.dataset.src = item.picture; seen.observe(img); }
-                tile.appendChild(img);
+                open.appendChild(img);
             }
             const name = el('p', 'result-text');
             setName(name, item.name);
-            tile.appendChild(name);
+            open.appendChild(name);
+            tile.appendChild(pickButton(item, tile, on));
             tile.dataset.find = item.name.toLowerCase();
             flex.appendChild(tile);
             return tile;
         });
-        section.appendChild(flex);
+        // one button folds the whole list of the open tab
+        const title = el('h2', 'category-title hv-foldable', KINDS.find(k => k[0] === tab)[1]), fold = el('button', 'hv-fold');
+        fold.type = 'button';
+        fold.innerHTML = HVUI.svg('down');
+        fold.setAttribute('aria-label', 'Open or close the list');
+        title.appendChild(fold);
+        const setFold = () => { section.classList.toggle('hv-collapsed', folded); fold.setAttribute('aria-expanded', String(!folded)); };
+        title.onclick = () => { folded = !folded; setFold(); fitNames(section); };
+        section.append(title, flex);
+        setFold();
         $('values-container').textContent = '';
         $('values-container').appendChild(section);
         hvAddSearch(flex, tiles, []);
@@ -321,7 +357,10 @@
     // ----- the list of extensions that people have sent in
     $('add-link').onclick = () => { const url = $('link').value.trim(); if (url) offer(url); };
     $('link').onkeydown = event => { if (event.key === 'Enter') $('add-link').click(); };
-    $('continue').onclick = () => { location.href = back; };
+    $('continue').onclick = async () => {
+        await downloadTicked();
+        if (chosen.length && chosen.every(item => meta(item.url))) location.href = back;
+    };
 
     (async function start() {
         await HVData.ready;
@@ -333,8 +372,7 @@
             registry = Array.isArray(data.extensions) ? data.extensions.filter(x => x && typeof x.url === 'string' && typeof x.name === 'string') : [];
         } catch (e) { registry = []; }
         await Promise.all(registry.map(x => fetch(x.url.replace(/\.txt$/, '.index.json')).then(r => r.ok ? r.json() : Promise.reject()).then(rows => { indexes[x.url] = rows; }).catch(() => {})));
-        $('download').onclick = downloadTicked;
-        renderDownload();
+        renderContinue();
         await renderItems();
         // chosen but not downloaded (the browser lost the files): download again
         for (const item of chosen.filter(x => !meta(x.url))) await update(item.url);

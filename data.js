@@ -56,6 +56,12 @@ const HVData = (function () {
         return (h >>> 0).toString(36) + '-' + code.length.toString(36);
     }
     const labelOf = d => d.name || d.title || (d.ideology && d.value && d.ideology + ' / ' + d.value) || d.ideology || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
+    // the lines of the details window; the index writes the same ones
+    function detailOf(data) {
+        const walk = (v, k) => v === null || v === undefined || v === '' ? [] : typeof v !== 'object' ? [k && !['definition', 'description', 'text'].includes(k) ? k + ': ' + v : String(v)]
+            : Object.keys(v).filter(n => !['name', 'title', 'icon', 'svg', 'color', 'id'].includes(n)).reduce((all, n) => all.concat(walk(v[n], Array.isArray(v) ? k : n)), []);
+        return walk(data, '');
+    }
     // the records without those links; a category stays while a value that is used is in it
     function without(records, codes) {
         const gone = new Set(codes), needed = new Set();
@@ -312,7 +318,7 @@ const HVData = (function () {
         });
     }
 
-    const api = { keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
+    const api = { detailOf, keyOf, labelOf, svgUri, merge, without, off, setOff, selected, setSelected, decisions, setDecision, getRecord, putRecord, deleteRecord, tables, state: 'loading', missing: [], ready: null };
 
     // reads the chosen extensions and fills the tables
     function load() {
