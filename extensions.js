@@ -80,7 +80,7 @@
     function renderChosen() {
         const holder = $('chosen');
         holder.textContent = '';
-        if (!chosen.length) holder.appendChild(el('p', 'hv-caption', 'Nothing is chosen yet. Choose at least one extension below to use the site.'));
+        if (!chosen.length) holder.appendChild(el('p', 'hv-caption', 'Nothing is downloaded yet.'));
         chosen.forEach((item, at) => {
             const m = meta(item.url);
             const info = m ? { name: m.name, description: m.description, author: m.author, license: m.license, counts: m.values + ' values, ' + m.ideologies + ' ideologies', url: /^local:/.test(item.url) ? '' : item.url } : { name: item.url, url: item.url };
@@ -105,6 +105,7 @@
         renderChosen();
         renderConflicts();
         renderListed();
+        await renderItems();
     }
     async function move(at, step) {
         const next = chosen.slice();
@@ -193,6 +194,46 @@
         busy = false;
     }
 
+    // ----- single links: every link of what is chosen can be unticked
+    const KINDS = [['value', 'Values'], ['ideology', 'Ideologies'], ['category', 'Categories'], ['icon', 'Icons'], ['questions question', 'Questions'], ['stance', 'Stances'], ['description', 'Definitions'], ['order', 'Order']];
+    let tab = KINDS[0][0], shown = [];
+    const label = d => d.name || d.title || (d.ideology && d.ideology + ' / ' + d.value) || (typeof d.value === 'string' && d.value) || (d.question && d.question.text) || d.category || 'Group order';
+    function keep(codes, on) {
+        const gone = new Set(HVData.off());
+        codes.forEach(code => on ? gone.delete(code) : gone.add(code));
+        if (!HVData.setOff(Array.from(gone))) say('Your browser could not keep the choice.', true);
+        else HVData.reload().then(renderItems);
+    }
+    async function renderItems() {
+        const records = await Promise.all(chosen.map(x => HVData.getRecord(x.url).catch(() => null)));
+        const entries = records.flatMap(r => r ? r.entries : []);
+        $('picker').style.display = entries.length ? '' : 'none';
+        $('kinds').textContent = '';
+        KINDS.forEach(([kind, name]) => {
+            const b = button(name, () => { tab = kind; renderItems(); });
+            b.setAttribute('aria-pressed', String(kind === tab));
+            b.style.cssText = 'flex:0 0 auto' + (kind === tab ? ';outline:2px solid var(--text-dim)' : '');
+            $('kinds').appendChild(b);
+        });
+        const gone = new Set(HVData.off()), query = $('find').value.trim().toLowerCase();
+        const at = $('items').scrollTop;
+        $('items').textContent = '';
+        shown = entries.filter(e => tab.split(' ').includes(e.kind) && label(e.data).toLowerCase().includes(query));
+        shown.forEach(e => {
+            const row = el('label'), box = el('input');
+            row.style.cssText = 'display:flex;gap:10px;padding:8px 0';
+            box.type = 'checkbox';
+            box.checked = !gone.has(e.code);
+            box.onchange = () => keep([e.code], box.checked);
+            row.append(box, el('span', '', label(e.data)));
+            $('items').appendChild(row);
+        });
+        $('items').scrollTop = at;
+    }
+    $('find').oninput = renderItems;
+    $('all').onclick = () => keep(shown.map(e => e.code), true);
+    $('none').onclick = () => keep(shown.map(e => e.code), false);
+
     // ----- conflicts: two extensions give the same value id or ideology name
     function renderConflicts() {
         const holder = $('conflicts');
@@ -252,6 +293,12 @@
             registry = Array.isArray(data.extensions) ? data.extensions.filter(x => x && typeof x.url === 'string' && typeof x.name === 'string') : [];
         } catch (e) { registry = []; }
         renderListed();
+        const main = !chosen.length && registry.find(x => x.status === 'reviewed');
+        if (main) {
+            $('start').style.display = '';
+            $('start').onclick = async () => { await offer(main.url); if (preview) await confirmAdd(preview.url); if (chosen.length) $('start').style.display = 'none'; };
+        }
+        await renderItems();
         // chosen but not downloaded (the browser lost the files): download again
         for (const item of chosen.filter(x => !meta(x.url))) await update(item.url);
         const add = params.get('add');
@@ -260,6 +307,6 @@
         try { localStorage.setItem('hv_probe', '1'); localStorage.removeItem('hv_probe'); } catch (e) { keeps = false; }
         if (!keeps) say('This browser does not let the page keep anything, so your extensions and answers are lost when the page is closed. Try another browser, or leave private mode.', true);
         else if (add) await offer(add);
-        else if (!chosen.length) say('Choose at least one extension to start.');
+        
     })();
 })();

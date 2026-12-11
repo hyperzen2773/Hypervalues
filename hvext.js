@@ -46,6 +46,11 @@
     const isValueId = idOf(VALUE_ID);
     const isCategoryId = x => typeof x === 'string' && CAT_ID.test(x);
     const isScore = n => typeof n === 'number' && isFinite(n) && n >= -1 && n <= 1;
+    function pictureErrors(svg, field, err) {
+        if (typeof svg !== 'string' || svg.length > 400000) { err(field + ' must be the text of an SVG (at most 400 KB).'); return; }
+        const c = cleaner();
+        if (c) { const r = c.cleanSvg(svg); if (!r.svg) err('The picture is not usable: ' + r.error); }
+    }
     const KIND_CHECKS = {
         extension(data, err) {
             if (!line(data.name)) err('"name" is missing.');
@@ -62,11 +67,11 @@
             if (!line(data.name)) err('"name" is missing.');
             if (data.definition !== undefined && !text(data.definition, true)) err('"definition" must be text.');
             if (data.source !== undefined && !(data.source === '' || data.source === 'ai' || https(data.source))) err('"source" must be empty, "ai" or an https link.');
+            if (data.icon !== undefined) pictureErrors(data.icon, '"icon"', err);
         },
         icon(data, err) {
             if (!isValueId(data.value)) err('"value" must be the id of a value.');
-            if (typeof data.svg !== 'string' || data.svg.length > 400000) err('"svg" must be the text of an SVG (at most 400 KB).');
-            else { const c = cleaner(); if (c) { const r = c.cleanSvg(data.svg); if (!r.svg) err('The picture is not usable: ' + r.error); } }
+            pictureErrors(data.svg, '"svg"', err);
         },
         ideology(data, err) {
             if (!line(data.name) || data.name.includes('|') || data.name === 'No exact match') err('"name" is not valid.');
@@ -101,9 +106,6 @@
             if (!line(data.ideology)) err('"ideology" must be the name of an ideology.');
             if (typeof data.value !== 'string' || !VALUE_ID.test(data.value)) err('"value" must be the id of a value.');
             if (!isScore(data.score)) err('"score" must be a number from -1 to 1.');
-        },
-        collection(data, err) {
-            if (!Array.isArray(data.codes) || !data.codes.length || data.codes.some(c => typeof c !== 'string' || !c)) err('"codes" must be a list of links.');
         }
     };
 
@@ -117,7 +119,8 @@
     }
     // The picture is kept as the cleaner makes it
     function normalize(kind, data) {
-        if (kind === 'icon') { const c = cleaner(); if (c) { const r = c.cleanSvg(data.svg); if (r.svg) return Object.assign({}, data, { svg: r.svg }); } }
+        const field = { icon: 'svg', value: 'icon' }[kind], c = cleaner();
+        if (field && data[field] && c) { const r = c.cleanSvg(data[field]); if (r.svg) return Object.assign({}, data, { [field]: r.svg }); }
         return data;
     }
 
@@ -135,18 +138,12 @@
     const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
     // Reads a file of links into what is kept: { url, meta, entries: [ { kind, data, code } ], failed: [ { line, message } ] }.
-    // A line that cannot be read or is not valid is left out and listed in "failed"; the rest is kept. A collection is
-    // opened where it stands.
-    function addCode(record, code, number, depth) {
+    // A line that cannot be read or is not valid is left out and listed in "failed"; the rest is kept.
+    function addCode(record, code, number) {
         const got = items().decode(code);
         if (got.error) { record.failed.push({ line: number, message: got.error }); return; }
         const errors = validateItem(got.kind, got.data);
         if (errors.length) { record.failed.push({ line: number, message: got.kind + ': ' + errors[0] }); return; }
-        if (got.kind === 'collection') {
-            if (depth >= 3) { record.failed.push({ line: number, message: 'collections inside collections are too deep' }); return; }
-            got.data.codes.forEach(inner => addCode(record, items().codeFrom(inner), number, depth + 1));
-            return;
-        }
         record.entries.push({ kind: got.kind, data: normalize(got.kind, got.data), code });
     }
     function finish(record) {
@@ -164,7 +161,7 @@
         const { list, record } = start(url, textOfFile);
         let done = 0;
         for (const item of list) {
-            addCode(record, item.code, item.number, 0);
+            addCode(record, item.code, item.number);
             done++;
             if (done % 8 === 0) { if (onProgress) onProgress(done, list.length, record.failed.length); await tick(); }
         }
@@ -174,7 +171,7 @@
     // the same, all at once (the tools and the bots)
     function readFileSync(url, textOfFile) {
         const { list, record } = start(url, textOfFile);
-        list.forEach(item => addCode(record, item.code, item.number, 0));
+        list.forEach(item => addCode(record, item.code, item.number));
         return finish(record);
     }
 

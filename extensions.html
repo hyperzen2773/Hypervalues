@@ -28,18 +28,27 @@
             <h1>Extensions</h1>
             <span class="version-text">v3.15.2</span>
         </div>
-        <p class="hv-caption" id="intro">HyperValues has no data of its own. Its values, ideologies and questions come from extensions: each one is a link to a data file. Choose the ones you want; you can use several together.</p>
+        <p class="hv-caption" id="intro">Pick any value, ideology or question you want. The main set is already selected.</p>
         <p class="hv-caption" id="status" role="status"></p>
         <div id="progress" style="display:none"><progress id="progress-bar" aria-label="Reading the links" style="width:100%" value="0" max="1"></progress></div>
         <div id="pending"></div>
 
-        <h2 class="category-title">Chosen</h2>
-        <p class="hv-caption" id="order-note" style="display:none">The order matters when two extensions disagree: the first one wins until you decide.</p>
-        <div id="chosen"></div>
+        <div id="buttons"><button id="start" style="display:none">Download and start</button></div>
+        <div id="picker" style="display:none">
+            <div id="kinds" style="display:flex;gap:6px;overflow-x:auto"></div>
+            <input id="find" class="hv-input" type="search" placeholder="Search" aria-label="Search">
+            <div style="display:flex;gap:6px"><button id="all">All</button><button id="none">None</button></div>
+            <div id="items" style="max-height:60vh;overflow:auto;text-align:left"></div>
+        </div>
 
         <h2 class="category-title" id="conflicts-title" style="display:none">Conflicts</h2>
         <p class="hv-caption" id="conflicts-note" style="display:none">Two extensions give the same value id or the same ideology name. Choose which one to use, or keep both.</p>
         <div id="conflicts"></div>
+
+        <details><summary>Sources</summary>
+        <h2 class="category-title">Chosen</h2>
+        <p class="hv-caption" id="order-note" style="display:none">The order matters when two extensions disagree: the first one wins until you decide.</p>
+        <div id="chosen"></div>
 
         <h2 class="category-title">Add a link</h2>
         <p class="hv-caption">The link of an extension is the address of its file of links. Your browser downloads that one file, and the site that holds it can see your address (IP). Only add links you trust.</p>
@@ -51,6 +60,8 @@
         <h2 class="category-title">Listed</h2>
         <p class="hv-caption">Extensions that people have sent in. “Not reviewed” means nobody of the project has read it yet.</p>
         <div id="listed"></div>
+
+        </details>
 
         <div id="buttons">
             <button id="continue" style="display:none">Continue</button>
