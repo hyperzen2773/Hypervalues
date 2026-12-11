@@ -205,7 +205,7 @@
         Object.keys(indexes).forEach(url => indexes[url].forEach(([key, kind, name, picture]) => all.push({ url, key, kind, name, picture: picture && new URL('preview/' + picture + '.svg', url).href, more: new URL('preview/' + key + '.json', url).href })));
         for (const source of chosen.filter(x => !indexes[x.url])) {
             const record = await HVData.getRecord(source.url).catch(() => null);
-            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon, lines: HVData.detailOf(e.data) }));
+            (record ? record.entries : []).forEach(e => all.push({ url: source.url, key: HVData.keyOf(e.code), kind: e.kind, name: HVData.labelOf(e.data), svg: e.kind === 'icon' ? e.data.svg : e.data.icon, lines: HVData.detailOf(e.data, HVData.namesOf(record.entries)) }));
         }
         return all;
     }
